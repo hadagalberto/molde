@@ -23,6 +23,12 @@ public sealed class ClosedObjectDialectTests
         { """{"type":"object","properties":{"k":{"type":"string"}},"dependentRequired":{"k":["b"]}}""", "/dependentRequired" },
         { """{"type":"object","properties":{"k":{"type":"string"}},"else":{"$ref":"#/$defs/extra"},"if":true,"$defs":{"extra":{"type":"object","properties":{"c":{"type":"string"}},"required":["c"]}}}""", "/else" },
         { """{"type":"object","properties":{"k":{"type":"string"}},"dependentSchemas":{"k":{"patternProperties":{"^x":{"type":"string"}}}}}""", "/dependentSchemas" },
+        // Names are collected through nested applicators of the dropped keyword.
+        { """{"type":"object","properties":{"k":{"type":"string"}},"if":{"required":["k"]},"then":{"anyOf":[{"properties":{"z":{"type":"string"}}},true]}}""", "/then" },
+        { """{"type":"object","properties":{"k":{"type":"string"}},"if":{"required":["k"]},"then":{"allOf":[{"required":["z"]}]}}""", "/then" },
+        { """{"type":"object","properties":{"k":{"type":"string"}},"dependentSchemas":{"k":{"if":{"required":["k"]},"else":{"required":["z"]}}}}""", "/dependentSchemas" },
+        { """{"type":"object","properties":{"k":{"type":"string"}},"dependentSchemas":{"k":{"dependentSchemas":{"k":{"required":["z"]}}}}}""", "/dependentSchemas" },
+        { """{"type":"object","properties":{"k":{"type":"string"}},"if":true,"then":{"dependentRequired":{"k":["z"]}}}""", "/then" },
     };
 
     [Theory]

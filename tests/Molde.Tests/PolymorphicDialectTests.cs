@@ -116,6 +116,17 @@ public sealed class PolymorphicDialectTests
         Assert.Throws<NotSupportedException>(() => SchemaCompiler.Compile(schema, SchemaDialect.OpenAIStrict));
     }
 
+    [Theory]
+    [InlineData("""{"required":["kind"],"anyOf":[{"const":{"kind":"a"}},{"type":"null"}]}""", SchemaDialect.Ollama)]
+    [InlineData("""{"required":["kind"],"anyOf":[{"enum":[{"kind":"a"},7]},{"type":"null"}]}""", SchemaDialect.Ollama)]
+    [InlineData("""{"required":["kind"],"anyOf":[{"allOf":[{"type":"object","properties":{"kind":{"const":"a"}}}]},{"type":"null"}]}""", SchemaDialect.Anthropic)]
+    public void AnUntypedBranchThatAcceptsObjectsIsRejected(string schema, SchemaDialect dialect)
+    {
+        // An untyped branch may still accept objects, so it would need the requirement it cannot hold.
+        var error = Assert.Throws<NotSupportedException>(() => SchemaCompiler.Compile(schema, dialect));
+        Assert.Contains("/anyOf/0", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NonObjectBranchesAreUnaffectedByTheUnionRequirement()
     {

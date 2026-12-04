@@ -55,6 +55,27 @@ public sealed class NonNullRootTests
     }
 
     [Fact]
+    public void ValueTypeRootWithReferencesKeepsTheExporterContract()
+    {
+        // A struct root is never null, so the exporter's root is reused through a reference.
+        JsonObject schema = SchemaExporter.Export(typeof(Chain), Options);
+        string text = schema.ToJsonString();
+        Assert.Equal("#/$defs/root", schema["$ref"]!.GetValue<string>());
+        var oracle = Json.Schema.JsonSchema.FromText(text);
+        var validator = SchemaValidator.Parse(text);
+        foreach ((string document, bool valid) in new[]
+        {
+            ("null", false),
+            ("""{"Head":{"Code":"A7","Next":null}}""", true),
+            ("""{"Head":{"Code":"A7","Next":{"Code":3,"Next":null}}}""", false),
+        })
+        {
+            Assert.Equal(valid, oracle.Evaluate(JsonElement.Parse(document)).IsValid);
+            Assert.Equal(valid, validator.Validate(document).Count == 0);
+        }
+    }
+
+    [Fact]
     public void OpenAiSendsAClassRootWithoutAnEnvelope()
     {
         CompiledSchema compiled = SchemaExporter.ExportForDialect(typeof(Link), SchemaDialect.OpenAIStrict, Options);
@@ -92,4 +113,6 @@ public sealed class NonNullRootTests
     public sealed record Link(string Code, Link? Next);
 
     public sealed record Code(string Sku);
+
+    public readonly record struct Chain(Link Head);
 }
