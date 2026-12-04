@@ -440,6 +440,44 @@ public sealed class StreamingTests
     }
 
     [Fact]
+    public void TokenizerAllocationsGrowLinearlyForSingleCharacterDeltas()
+    {
+        // The operation counter above increments once per Append call, so it cannot see
+        // work hidden inside a transition. Allocation is an independent measure: copying or
+        // re-parsing the buffer on each character would allocate O(n) per character and
+        // O(n^2) in total, so doubling the input would roughly quadruple the bytes.
+        // https://learn.microsoft.com/dotnet/api/system.gc.getallocatedbytesforcurrentthread
+        const string Schema = """
+            {"type":"object","properties":{"code":{"type":"string","maxLength":100000,"pattern":"^x"},
+             "items":{"type":"array","items":{"type":"number","minimum":0}}}}
+            """;
+        Measure(256);
+        long small = Measure(16384);
+        long large = Measure(32768);
+        Assert.True(large < 3 * small, $"{small} bytes for n, {large} bytes for 2n");
+
+        static long Measure(int size)
+        {
+            var builder = new System.Text.StringBuilder("{\"code\":\"").Append('x', size).Append("\",\"items\":[");
+            for (int index = 0; index < size / 8; index++)
+            {
+                builder.Append(index == 0 ? "" : ",").Append("1.5");
+            }
+            string json = builder.Append("]}").ToString();
+            var parser = Parser(Schema);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (char character in json)
+            {
+                parser.Append(character);
+            }
+            parser.Finish();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Null(parser.Error);
+            return allocated;
+        }
+    }
+
+    [Fact]
     public void SameDepthBoundAsTheFinalJsonReader()
     {
         // Independently use the default System.Text.Json depth limit as the oracle.
