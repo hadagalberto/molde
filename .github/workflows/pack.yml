@@ -1,0 +1,35 @@
+name: Pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate and pack without uploading artifacts
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: ga
+      - run: dotnet build -warnaserror -c Release
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet test -c Release --no-build --timeout 5m --minimum-expected-tests 1 --coverlet --coverlet-threshold 90 --coverlet-threshold-type line --coverlet-threshold-stat minimum --coverlet-include '[Molde*]*'
+      - run: dotnet pack -c Release --no-build -o artifacts/packages
+      - uses: actions/upload-artifact@v6
+        if: ${{ !inputs.dry_run }}
+        with:
+          name: molde-packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error

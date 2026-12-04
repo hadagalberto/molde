@@ -8,7 +8,7 @@ Sources checked 2026-12-04. The table describes the syntax Molde emits.
 
 | Dialect | Request field | Retained or rewritten features |
 | --- | --- | --- |
-| `Generic` | Draft 2020-12 schema | Preserves the input and validates it with the generic validator. [Supported subset](validation.md) |
+| `Generic` | Draft 2020-12 schema | Preserves the input and validates it with the generic validator. [Supported subset](validation.md), [Draft 2020-12 validation](https://json-schema.org/draft/2020-12/json-schema-validation) |
 | `OpenAIStrict` | Strict `text.format.schema` or `response_format.json_schema.schema` | Closed objects with all keys required, nullable optional properties, local `$defs` and `$ref`, recursive objects and arrays, `anyOf`, scalar enums and constants, documented formats, simple patterns, numeric bounds and multiples, and item counts. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas) |
 | `Anthropic` | `output_config.format.schema` | Closed objects, optional keys, local acyclic references, scalar enums and constants, defaults, `anyOf`, compatible standalone `allOf`, documented formats, simple patterns, and `minItems` of 0 or 1. [Claude Structured Outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations) |
 | `AnthropicTool` | Tool `input_schema` with `strict: true` | Same profile as `Anthropic` with an object root. A nullable object root is narrowed to object so a CLR class can supply tool inputs. [Claude strict tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use) |

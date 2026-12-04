@@ -12,6 +12,17 @@ namespace Molde.Tests;
 
 public sealed class SchemaExporterTests
 {
+    [Fact]
+    public void RegularExpressionSyntaxCannotBorrowBracketsFromTheSchemaWrapper()
+    {
+        // RegularExpressionAttribute treats an unterminated character class as
+        // invalid. A schema wrapper must not accidentally complete the class.
+        // https://learn.microsoft.com/dotnet/api/system.componentmodel.dataannotations.regularexpressionattribute
+        Assert.ThrowsAny<ArgumentException>(() => new RegularExpressionAttribute("[").IsValid("A"));
+        Assert.ThrowsAny<ArgumentException>(() => SchemaExporter.Export(typeof(MalformedPattern)));
+    }
+
+    private sealed record MalformedPattern([property: RegularExpression("[")] string Label);
     // Oracle for CLR contract rules: https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/extract-schema
     // JsonSchema.Net independently evaluates every document against the generated schema.
     [Theory]

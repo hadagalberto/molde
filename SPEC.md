@@ -66,6 +66,12 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 
 - `[MoldeSchema]` on a type generates the schema(s) and a `JsonTypeInfo`-based partial parser at compile time, so trimming/Native AOT work without reflection. Snapshot tests of generated code are reviewed and asserted structurally (compile + behaviour), not blindly accepted. AOT publish smoke test in CI.
 
+### Milestone 5 contract
+
+- `[MoldeSchema(typeof(Context))]` binds a top-level partial model to an explicitly registered System.Text.Json source-generated context. Roslyn emits a generic schema constant and a typed stream factory. This binding lets both source generators run independently and lets the parser use the application's existing serializer metadata.
+- Provider adaptation runs against the emitted constant when the caller selects a dialect. It shares the runtime compiler and post-validation rules so generated schemas use the same rewrites and limits as other schemas. Unsupported compile-time shapes produce a diagnostic. The runtime metadata exporter covers additional serializer contracts. See the [generator contract](docs/generator.md).
+- CI enforces 90% line coverage for every instrumented Molde assembly and runs the generated example as a Linux Native AOT executable. Benchmarks run only with explicit opt-in. The manually dispatched pack workflow defaults to a dry run and can retain packages as workflow artifacts.
+
 ## CLI
 
 `molde schema <assembly> <type> --dialect openai-strict [--explain]` prints the schema and the transform log; `molde lint <schema.json> --dialect gemini` lists violations. Exit codes documented.

@@ -1,0 +1,15 @@
+# Changelog
+
+## Unreleased
+
+### Milestone 5
+
+- Added the incremental `[MoldeSchema]` generator with embedded JSON Schema, XML descriptions, and typed streaming backed by source-generated System.Text.Json metadata.
+- Added a Linux Native AOT smoke test, compile-and-run examples in both READMEs, per-assembly line coverage, and opt-in BenchmarkDotNet measurements.
+- Added a manually dispatched dry-run pack workflow and packaged the generator as a compiler analyzer.
+- Reject malformed DataAnnotations regular expressions before wrapping them as JSON Schema patterns.
+
+### Earlier milestones
+
+- Added draft 2020-12 export and validation, provider dialect compilation with transform logs, and the schema CLI.
+- Added incremental typed JSON streaming, Microsoft.Extensions.AI typed chat and tools, provider SDK wire tests, and bounded repair attempts.

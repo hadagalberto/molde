@@ -1,0 +1,4 @@
+#nullable enable
+Molde.Generator.MoldeSchemaGenerator
+Molde.Generator.MoldeSchemaGenerator.Initialize(Microsoft.CodeAnalysis.IncrementalGeneratorInitializationContext context) -> void
+Molde.Generator.MoldeSchemaGenerator.MoldeSchemaGenerator() -> void

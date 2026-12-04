@@ -44,9 +44,7 @@ internal static class SchemaAnnotations
         }
         if (pattern is not null)
         {
-            // RegularExpressionAttribute accepts an empty string and requires the entire
-            // nonempty string to match. JSON Schema searches for a substring by default.
-            schema["pattern"] = $"^(?:{pattern.Pattern})?(?![\\s\\S])";
+            schema["pattern"] = SchemaPattern.FromRegularExpression(pattern.Pattern);
         }
         if (email is not null || url is not null)
         {

@@ -6,6 +6,7 @@
     <Project Path="src/molde-cli/molde-cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Molde.AotSmoke/Molde.AotSmoke.csproj" />
     <Project Path="tests/Molde.Tests/Molde.Tests.csproj" />
   </Folder>
 </Solution>

@@ -6,6 +6,9 @@ Molde.CompiledSchema.Transforms.get -> System.Collections.Generic.IReadOnlyList<
 Molde.CompiledSchema.Validate(string! instance) -> System.Collections.Generic.IReadOnlyList<Molde.ValidationError!>!
 Molde.CompiledSchema.Validate(string! instance, out System.Text.Json.JsonElement payload) -> System.Collections.Generic.IReadOnlyList<Molde.ValidationError!>!
 Molde.MoldeStream<T>
+Molde.MoldeSchemaAttribute
+Molde.MoldeSchemaAttribute.MoldeSchemaAttribute(System.Type! serializerContext) -> void
+Molde.MoldeSchemaAttribute.SerializerContext.get -> System.Type!
 Molde.MoldeStream<T>.MoldeStream(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, Molde.SchemaValidator? schema = null, Molde.MoldeStreamOptions? options = null, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>? previewTypeInfo = null) -> void
 Molde.MoldeStream<T>.ReadAsync(System.Collections.Generic.IAsyncEnumerable<string!>! deltas, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Molde.Partial<T>!>!
 Molde.MoldeStreamOptions

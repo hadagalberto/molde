@@ -32,3 +32,34 @@ See [validation and known limitations](docs/validation.md) for the supported key
 Use [`MoldeStream<T>`](docs/streaming.md) to read typed previews from text deltas, track completed JSON paths, and detect when a response can no longer satisfy its schema.
 
 Use [Molde.Extensions.AI](docs/chat.md) for typed chat responses, streaming previews, bounded repairs, and function parameter schemas. The [`molde` CLI](docs/cli.md) exports schemas, explains provider transformations, and checks JSON Schema files.
+
+## Generate a schema and reader for Native AOT
+
+Add `Molde.Generator` alongside `Molde` and provide a System.Text.Json source-generated context. The generated `MoldeContract` exposes the schema and streaming reader. [Generator reference](docs/generator.md)
+
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
+using System.Threading;
+using Molde;
+
+namespace Molde.Examples;
+
+[MoldeSchema(typeof(ShelfJsonContext))]
+public partial record ShelfCount([property: StringLength(3)] string Code, int Units);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(ShelfCount))]
+internal sealed partial class ShelfJsonContext : JsonSerializerContext;
+
+public static class GeneratorExample
+{
+    public static IAsyncEnumerable<Partial<ShelfCount>> ReadAsync(IAsyncEnumerable<string> deltas,
+        CancellationToken cancellationToken = default) =>
+        ShelfCount.MoldeContract.CreateStream().ReadAsync(deltas, cancellationToken);
+}
+```
+
+See [known limitations](docs/limitations.md), [benchmarks](docs/benchmarks.md), and the [changelog](CHANGELOG.md).

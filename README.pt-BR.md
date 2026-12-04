@@ -32,3 +32,34 @@ Consulte a [documentação de validação](docs/validation.md) para conhecer as 
 Use [`MoldeStream<T>`](docs/streaming.md) para ler valores parciais tipados, acompanhar os caminhos JSON concluídos e detectar quando a resposta já não pode atender ao esquema.
 
 Use [Molde.Extensions.AI](docs/chat.md) para obter respostas tipadas, acompanhar valores parciais, limitar tentativas de correção e adaptar esquemas de parâmetros de funções. A [CLI `molde`](docs/cli.md) exporta esquemas, explica as transformações e verifica arquivos JSON Schema.
+
+## Gerar um esquema e um leitor para Native AOT
+
+Adicione `Molde.Generator` ao projeto junto com `Molde` e forneça um contexto gerado pelo System.Text.Json. O `MoldeContract` gerado expõe o esquema e o leitor de valores parciais. [Referência do gerador](docs/generator.md)
+
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
+using System.Threading;
+using Molde;
+
+namespace Molde.Examples;
+
+[MoldeSchema(typeof(ShelfJsonContext))]
+public partial record ShelfCount([property: StringLength(3)] string Code, int Units);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(ShelfCount))]
+internal sealed partial class ShelfJsonContext : JsonSerializerContext;
+
+public static class GeneratorExample
+{
+    public static IAsyncEnumerable<Partial<ShelfCount>> ReadAsync(IAsyncEnumerable<string> deltas,
+        CancellationToken cancellationToken = default) =>
+        ShelfCount.MoldeContract.CreateStream().ReadAsync(deltas, cancellationToken);
+}
+```
+
+Consulte as [limitações conhecidas](docs/limitations.md), as [medições de desempenho](docs/benchmarks.md) e o [histórico de mudanças](CHANGELOG.md).

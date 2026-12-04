@@ -181,7 +181,7 @@ internal sealed class SchemaDocument
     {
         try
         {
-            _patterns.Add(path, new Regex(pattern, RegexOptions.ECMAScript | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)));
+            _patterns.Add(path, SchemaPattern.Compile(pattern));
         }
         catch (ArgumentException error)
         {
