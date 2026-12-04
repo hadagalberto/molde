@@ -3,14 +3,18 @@ import { mkdir, writeFile } from 'node:fs/promises';
 const revision = 'd69537acea93fd7481ad80ff3015d88ab0b13d5a';
 const upstream = `https://raw.githubusercontent.com/json-schema-org/JSON-Schema-Test-Suite/${revision}/`;
 const destination = new URL('../tests/Molde.Tests/Fixtures/Draft202012/', import.meta.url);
+// Every file of the draft2020-12 directory, including the features Molde rejects,
+// so the tests prove that unsupported keywords fail loudly instead of being skipped.
 const cases = [
-  'additionalProperties', 'allOf', 'anyOf', 'boolean_schema', 'const', 'contains',
-  'default', 'defs', 'dependentRequired', 'dependentSchemas', 'enum', 'exclusiveMaximum',
-  'exclusiveMinimum', 'format', 'if-then-else', 'items', 'maxContains',
-  'maximum', 'maxItems', 'maxLength', 'maxProperties', 'minContains', 'minimum',
-  'minItems', 'minLength', 'minProperties', 'multipleOf', 'not', 'oneOf', 'pattern',
+  'additionalProperties', 'allOf', 'anchor', 'anyOf', 'boolean_schema', 'const',
+  'contains', 'content', 'default', 'defs', 'dependentRequired', 'dependentSchemas',
+  'dynamicRef', 'enum', 'exclusiveMaximum', 'exclusiveMinimum', 'format',
+  'if-then-else', 'infinite-loop-detection', 'items', 'maxContains', 'maximum',
+  'maxItems', 'maxLength', 'maxProperties', 'minContains', 'minimum', 'minItems',
+  'minLength', 'minProperties', 'multipleOf', 'not', 'oneOf', 'pattern',
   'patternProperties', 'prefixItems', 'properties', 'propertyNames', 'ref',
-  'required', 'type', 'uniqueItems',
+  'refRemote', 'required', 'type', 'unevaluatedItems', 'unevaluatedProperties',
+  'uniqueItems', 'vocabulary',
 ];
 
 async function download(path, output) {

@@ -10,7 +10,7 @@ public sealed class Draft202012Tests
         var cases = new TheoryData<string, string, string, bool>();
         string directory = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Draft202012");
         string[] files = Directory.GetFiles(directory, "*.json");
-        Assert.Equal(38, files.Length);
+        Assert.Equal(46, files.Length);
         Array.Sort(files, StringComparer.Ordinal);
 
         foreach (string file in files)
@@ -52,8 +52,17 @@ public sealed class Draft202012Tests
         Assert.True(valid == (validator.Validate(instance).Count == 0), description);
     }
 
+    // Groups that use keywords outside the supported subset (docs/validation.md) must make Parse
+    // throw, so a schema that relies on them fails loudly instead of validating too much.
+    // content: contentSchema is rejected; contentMediaType and contentEncoding are annotations only
+    // (validation §8.1, https://json-schema.org/draft/2020-12/json-schema-validation#section-8.1).
+    // anchor, dynamicRef, refRemote: $id, $anchor, $dynamicRef, $dynamicAnchor and non-local $ref.
+    // unevaluatedItems, unevaluatedProperties: the Unevaluated vocabulary is not implemented.
+    // vocabulary: every group declares a custom metaschema through $schema and $id.
     private static bool IsOutsideSubset(string file, string group) => file switch
     {
+        "anchor" or "dynamicRef" or "refRemote" or "unevaluatedItems" or "unevaluatedProperties" or "vocabulary" => true,
+        "content" => group == "validation of binary-encoded media type documents with schema",
         "defs" => group == "validate definition against metaschema",
         "not" => group == "collect annotations inside a 'not', even if collection is disabled",
         "ref" => group is not ("root pointer ref" or "relative pointer ref to object" or
