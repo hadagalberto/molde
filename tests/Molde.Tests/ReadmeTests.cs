@@ -9,14 +9,7 @@ public sealed class ReadmeTests
     [InlineData("README.pt-BR.md")]
     public void ReadmeExampleMatchesCompiledSourceAndRuns(string readme)
     {
-        string[] markdown = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, readme));
-        string[] source = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Examples", "StockExample.cs"));
-        int start = Array.IndexOf(markdown, "```csharp");
-        Assert.True(start >= 0);
-        int end = Array.IndexOf(markdown, "```", start + 1);
-        Assert.True(end > start);
-        Assert.Equal(source, markdown[(start + 1)..end]);
-        Assert.Equal(2, markdown.Count(line => line.StartsWith("```", StringComparison.Ordinal)));
+        AssertCompiledExample(readme, "StockExample.cs");
 
         // The example record requires a string code and an integer Units parameter.
         // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/extract-schema
@@ -25,5 +18,28 @@ public sealed class ReadmeTests
         ValidationError error = Assert.Single(StockExample.Validate("""{"code":"A7","units":"2"}"""));
         Assert.Equal("/units", error.InstanceLocation);
         Assert.Equal("/properties/units/type", error.KeywordLocation);
+    }
+
+    [Fact]
+    public void DialectDocsExampleMatchesCompiledSourceAndRuns()
+    {
+        AssertCompiledExample(Path.Combine("docs", "dialects.md"), "DialectExample.cs");
+
+        // Draft 2020-12 maxLength counts characters. AB3 fits within three, ABCD does not.
+        // https://json-schema.org/draft/2020-12/json-schema-validation#name-maxlength
+        Assert.Equal("AB3", DialectExample.ReadCode("""{"value":"AB3"}"""));
+        Assert.Throws<ArgumentException>(() => DialectExample.ReadCode("""{"value":"ABCD"}"""));
+    }
+
+    private static void AssertCompiledExample(string document, string example)
+    {
+        string[] markdown = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, document));
+        string[] source = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Examples", example));
+        int start = Array.IndexOf(markdown, "```csharp");
+        Assert.True(start >= 0);
+        int end = Array.IndexOf(markdown, "```", start + 1);
+        Assert.True(end > start);
+        Assert.Equal(source, markdown[(start + 1)..end]);
+        Assert.Equal(2, markdown.Count(line => line.StartsWith("```", StringComparison.Ordinal)));
     }
 }

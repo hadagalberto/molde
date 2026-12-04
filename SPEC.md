@@ -29,6 +29,12 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 - `format` follows draft 2020-12 annotation semantics. `EmailAddress` and `Url` therefore provide format metadata in the generic schema. CLR member-path mapping and post-deserialization DataAnnotations validation belong to the typed validation stage.
 - The solution scaffolds the integration, generator and CLI projects. The milestone ships the core library and exercises the source-generated System.Text.Json metadata overload. The Molde generator, provider dialects, CLI commands and their AOT smoke tests belong to later milestones.
 
+### Milestone 2 contract
+
+- `SchemaCompiler.Compile` adapts the supported generic schema subset. `SchemaExporter.ExportForDialect` composes the existing exporter with that compiler and accepts a CLR type or `JsonTypeInfo`. A compiled schema keeps the original assertions, the provider schema and a transform log. Keeping both schemas allows post-validation to enforce whole-schema semantics such as dependency rules and union exclusivity after a provider rewrite.
+- OpenAI checks its generated wire contract before decoding an object envelope or omission sentinels. A property that already accepts null preserves it as data. Anthropic uses one strict grammar profile with an object-root variant for tool input. Gemini exposes the JSON Schema and OpenAPI profiles independently because their accepted keyword values and reference support differ.
+- Provider limits, reference handling and known limitations are specified in [provider dialects](docs/dialects.md). Live API requests, typed CLR validation, streaming, repair, SDK integration and CLI commands are outside this milestone.
+
 ## Streaming partial objects
 
 - `MoldeStream<T>`: feed text deltas (strings) as they arrive; get `IAsyncEnumerable<Partial<T>>` snapshots where completed members are set, in-progress strings are exposed as they grow, and `Partial<T>.Completed` paths are known. Incremental tokenizer that never re-parses the whole buffer (O(n) total work proven by an operation-count test, not wall-clock).

@@ -26,6 +26,16 @@ public static class SchemaExporter
         return Export(options.GetTypeInfo(type));
     }
 
+    /// <summary>Exports a type and compiles its schema for the selected dialect.</summary>
+    [RequiresUnreferencedCode("Use the JsonTypeInfo overload with source-generated metadata when trimming.")]
+    [RequiresDynamicCode("Use the JsonTypeInfo overload with source-generated metadata for Native AOT.")]
+    public static CompiledSchema ExportForDialect(Type type, SchemaDialect dialect, JsonSerializerOptions? options = null) =>
+        SchemaCompiler.Compile(Export(type, options).ToJsonString(), dialect);
+
+    /// <summary>Exports an existing serialization contract for the selected dialect.</summary>
+    public static CompiledSchema ExportForDialect(JsonTypeInfo typeInfo, SchemaDialect dialect) =>
+        SchemaCompiler.Compile(Export(typeInfo).ToJsonString(), dialect);
+
     /// <summary>Exports an existing serialization contract, including source-generated metadata.</summary>
     public static JsonObject Export(JsonTypeInfo typeInfo)
     {

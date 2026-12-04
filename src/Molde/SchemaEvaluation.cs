@@ -2,15 +2,18 @@ using System.Text.Json;
 
 namespace Molde;
 
-internal sealed class SchemaEvaluation(SchemaDocument document)
+internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<string>? nullSentinels = null)
 {
     private const int MaxEvaluationDepth = 256;
     private readonly HashSet<(string Schema, string Instance)> _active = [];
     private readonly List<ValidationError> _errors = [];
+    private readonly List<string> _omittedProperties = [];
 
-    public IReadOnlyList<ValidationError> Validate(JsonElement instance)
+    public IReadOnlyList<string> OmittedProperties => _omittedProperties;
+
+    public IReadOnlyList<ValidationError> Validate(JsonElement instance, string schemaPath = "")
     {
-        Evaluate(instance, "", "");
+        Evaluate(instance, "", schemaPath);
         return _errors.AsReadOnly();
     }
 
@@ -131,7 +134,7 @@ internal sealed class SchemaEvaluation(SchemaDocument document)
         string branches = JsonPointer.Append(path, keyword);
         for (int index = 0; index < choice.GetArrayLength(); index++)
         {
-            if (Satisfies(instance, location, JsonPointer.Append(branches, index)))
+            if (Satisfies(instance, location, JsonPointer.Append(branches, index), keepOmissions: !exactlyOne))
             {
                 matches++;
                 if (!exactlyOne || matches == 2)
@@ -189,7 +192,12 @@ internal sealed class SchemaEvaluation(SchemaDocument document)
             bool matched = checkProperties && properties.TryGetProperty(property.Name, out _);
             if (matched)
             {
-                Evaluate(property.Value, propertyLocation, JsonPointer.Append(JsonPointer.Append(path, "properties"), property.Name));
+                string propertyPath = JsonPointer.Append(JsonPointer.Append(path, "properties"), property.Name);
+                Evaluate(property.Value, propertyLocation, propertyPath);
+                if (property.Value.ValueKind == JsonValueKind.Null && nullSentinels?.Contains(propertyPath) == true)
+                {
+                    _omittedProperties.Add(propertyLocation);
+                }
             }
             if (checkPatterns)
             {
@@ -335,12 +343,17 @@ internal sealed class SchemaEvaluation(SchemaDocument document)
         }
     }
 
-    private bool Satisfies(JsonElement instance, string location, string path)
+    private bool Satisfies(JsonElement instance, string location, string path, bool keepOmissions = false)
     {
         int start = _errors.Count;
+        int omissions = _omittedProperties.Count;
         Evaluate(instance, location, path);
         int added = _errors.Count - start;
         _errors.RemoveRange(start, added);
+        if (added != 0 || !keepOmissions)
+        {
+            _omittedProperties.RemoveRange(omissions, _omittedProperties.Count - omissions);
+        }
         return added == 0;
     }
 

@@ -1,11 +1,40 @@
 #nullable enable
+Molde.CompiledSchema
+Molde.CompiledSchema.Dialect.get -> Molde.SchemaDialect
+Molde.CompiledSchema.Schema.get -> System.Text.Json.JsonElement
+Molde.CompiledSchema.Transforms.get -> System.Collections.Generic.IReadOnlyList<Molde.SchemaTransform!>!
+Molde.CompiledSchema.Validate(string! instance) -> System.Collections.Generic.IReadOnlyList<Molde.ValidationError!>!
+Molde.CompiledSchema.Validate(string! instance, out System.Text.Json.JsonElement payload) -> System.Collections.Generic.IReadOnlyList<Molde.ValidationError!>!
+Molde.SchemaCompiler
+Molde.SchemaDialect
+Molde.SchemaDialect.Anthropic = 2 -> Molde.SchemaDialect
+Molde.SchemaDialect.AnthropicTool = 3 -> Molde.SchemaDialect
+Molde.SchemaDialect.Gemini = 4 -> Molde.SchemaDialect
+Molde.SchemaDialect.GeminiResponseSchema = 5 -> Molde.SchemaDialect
+Molde.SchemaDialect.Generic = 0 -> Molde.SchemaDialect
+Molde.SchemaDialect.Ollama = 6 -> Molde.SchemaDialect
+Molde.SchemaDialect.OpenAIStrict = 1 -> Molde.SchemaDialect
 Molde.SchemaExporter
+Molde.SchemaSemanticImpact
+Molde.SchemaSemanticImpact.None = 0 -> Molde.SchemaSemanticImpact
+Molde.SchemaSemanticImpact.PostValidation = 1 -> Molde.SchemaSemanticImpact
+Molde.SchemaSemanticImpact.ProviderRestriction = 2 -> Molde.SchemaSemanticImpact
+Molde.SchemaSemanticImpact.WireShape = 3 -> Molde.SchemaSemanticImpact
+Molde.SchemaTransform
+Molde.SchemaTransform.After.get -> System.Text.Json.JsonElement?
+Molde.SchemaTransform.Before.get -> System.Text.Json.JsonElement?
+Molde.SchemaTransform.Path.get -> string!
+Molde.SchemaTransform.Rule.get -> string!
+Molde.SchemaTransform.SemanticImpact.get -> Molde.SchemaSemanticImpact
 Molde.SchemaValidator
 Molde.SchemaValidator.Validate(string! instance) -> System.Collections.Generic.IReadOnlyList<Molde.ValidationError!>!
 Molde.ValidationError
 Molde.ValidationError.InstanceLocation.get -> string!
 Molde.ValidationError.KeywordLocation.get -> string!
 Molde.ValidationError.Message.get -> string!
+static Molde.SchemaCompiler.Compile(string! schema, Molde.SchemaDialect dialect) -> Molde.CompiledSchema!
 static Molde.SchemaExporter.Export(System.Text.Json.Serialization.Metadata.JsonTypeInfo! typeInfo) -> System.Text.Json.Nodes.JsonObject!
 static Molde.SchemaExporter.Export(System.Type! type, System.Text.Json.JsonSerializerOptions? options = null) -> System.Text.Json.Nodes.JsonObject!
+static Molde.SchemaExporter.ExportForDialect(System.Text.Json.Serialization.Metadata.JsonTypeInfo! typeInfo, Molde.SchemaDialect dialect) -> Molde.CompiledSchema!
+static Molde.SchemaExporter.ExportForDialect(System.Type! type, Molde.SchemaDialect dialect, System.Text.Json.JsonSerializerOptions? options = null) -> Molde.CompiledSchema!
 static Molde.SchemaValidator.Parse(string! schema) -> Molde.SchemaValidator!

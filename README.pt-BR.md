@@ -1,6 +1,6 @@
 # Molde
 
-O Molde gera esquemas JSON genéricos no draft 2020-12 a partir de contratos de serialização do .NET 10 e valida JSON antes da desserialização. Ele usa as configurações de nomes, membros obrigatórios e conversores do System.Text.Json.
+O Molde gera esquemas JSON no draft 2020-12 a partir de contratos de serialização do .NET 10 e valida JSON antes da desserialização. Ele usa as configurações de nomes, membros obrigatórios e conversores do System.Text.Json. Para saídas estruturadas, o Molde adapta o esquema ao OpenAI, Anthropic, Gemini ou Ollama e valida as restrições que o provedor não consegue expressar. [Dialetos dos provedores](docs/dialects.md)
 
 ## Gerar um esquema e validar JSON
 

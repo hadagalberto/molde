@@ -1,6 +1,6 @@
 # Molde
 
-Molde exports generic JSON Schema draft 2020-12 from .NET 10 serialization contracts and validates JSON before deserialization. It uses the same naming, required member and converter settings as System.Text.Json.
+Molde exports JSON Schema draft 2020-12 from .NET 10 serialization contracts and validates JSON before deserialization. It uses the same naming, required member and converter settings as System.Text.Json. For structured output, it can compile that schema for OpenAI, Anthropic, Gemini, or Ollama and validate constraints the provider cannot express. [Provider dialects](docs/dialects.md)
 
 ## Generate a schema and validate JSON
 

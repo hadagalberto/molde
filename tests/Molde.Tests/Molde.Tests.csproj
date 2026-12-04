@@ -12,8 +12,9 @@
     <ProjectReference Include="../../src/Molde/Molde.csproj" />
     <Using Include="Xunit" />
     <None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Examples/StockExample.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Examples/*.cs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../README.pt-BR.md" Link="README.pt-BR.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/dialects.md" Link="docs/dialects.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

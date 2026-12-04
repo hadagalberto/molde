@@ -11,9 +11,13 @@ internal sealed class SchemaDocument
     private readonly Dictionary<string, string> _references = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Regex> _patterns = new(StringComparer.Ordinal);
 
-    public SchemaDocument(string schema)
+    public SchemaDocument(string schema) : this(ParseJson(schema))
     {
-        Index(ParseJson(schema), "");
+    }
+
+    public SchemaDocument(JsonElement schema)
+    {
+        Index(schema, "");
         foreach ((string path, string target) in _references)
         {
             if (!_schemas.ContainsKey(target))
