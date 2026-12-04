@@ -8,6 +8,7 @@
 - OpenAI and Anthropic compilation now rejects an object whose dropped `allOf`, `if`/`then`/`else`, `dependentSchemas` or `dependentRequired` names undeclared properties. Previously the closed provider object made every valid document fail post-validation while the transform log reported `PostValidation`.
 - Dialect selection now recognizes the OpenTelemetry provider names reported through `ChatClientMetadata.ProviderName` (`gcp.gemini`, `gcp.gen_ai`, `gcp.vertex_ai`, `azure.ai.openai`). Such clients previously fell back to the Generic dialect.
 - **Behavior change:** the exported root of a reference type is now non-null, in both the runtime exporter and the generator. OpenAI no longer wraps every CLR class in a `value` envelope, and a `null` response for a class no longer counts as a successful typed result. `Nullable<T>` roots keep null.
+- The tests now vendor all 46 draft 2020-12 JSON-Schema-Test-Suite files and assert that unsupported features fail loudly. They also compare the validator and the stream parser with JsonSchema.Net on generated schemas, and measure tokenizer linearity by allocation. See [the review](docs/REVIEW-2026-12.md).
 
 ### Milestone 5
 
