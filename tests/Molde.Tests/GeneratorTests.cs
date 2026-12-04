@@ -18,6 +18,7 @@ public sealed class GeneratorTests
         // The naming policy and enum converter are specified by the context.
         // JsonPropertyName overrides the naming policy. The required modifier
         // still applies to units, and StringLength caps the canonical wire label.
+        // A nullable enum allows null alongside its declared names and integer fallback.
         // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/customize-properties
         // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/required-properties
         // https://json-schema.org/draft/2020-12/json-schema-validation#name-maxlength
@@ -31,6 +32,7 @@ public sealed class GeneratorTests
             """{"shelf/code":"A123","units":2,"state":"InStock"}""",
             """{"shelf/code":"A7","units":-1,"state":"InStock"}""",
             """{"shelf/code":"A7","units":2,"state":false}""",
+            """{"shelf/code":"A7","units":2,"state":"unknown"}""",
             """{"shelf/code":"A7","units":2,"tags":[6]}""",
             """{"shelf/code":"A7","units":2,"bins":{"west":"3"}}""",
             """{"shelf/code":"A7","units":2,"excess":0}""",
@@ -56,6 +58,12 @@ public sealed class GeneratorTests
         Assert.Equal(2, final.Value!.Units);
         Assert.Equal(GeneratedStockState.InStock, final.Value.State);
         Assert.Equal("/shelf~1code", final.Completed[0]);
+
+        const string nullState = """{"shelf/code":"A7","units":2,"state":null}""";
+        Assert.True(reference.Evaluate(JsonElement.Parse(nullState)).IsValid);
+        var nullResult = Assert.Single(await ReadAsync(reader, nullState), snapshot => snapshot.IsFinal);
+        Assert.False(nullResult.Doomed);
+        Assert.Null(Assert.IsType<GeneratedStock>(nullResult.Value).State);
 
         var doomed = Assert.Single(await ReadAsync(reader, """{"shelf/code":"ABCD"""));
         Assert.True(doomed.Doomed);

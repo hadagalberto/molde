@@ -168,7 +168,7 @@ internal sealed class ContractSchema
                 ?.ConstructorArguments[0].Value as string ?? field.Name;
             if (unique.Add(name))
             {
-                names.Add(name);
+                names.Add((JsonNode)name);
             }
         }
         return names.Count == 0 ? Shape("integer") : new()
@@ -240,7 +240,7 @@ internal sealed class ContractSchema
             {
                 branch["required"] = required;
             }
-            alternatives.Add(branch);
+            alternatives.Add((JsonNode)branch);
         }
         JsonObject result = new() { ["anyOf"] = alternatives };
         ContractAnnotations.ApplyDescription(result, type, null, _cancellation);
@@ -299,7 +299,7 @@ internal sealed class ContractSchema
                     ContractSymbols.Attribute(member, ContractSymbols.Json + "RequiredAttribute") is not null ||
                     requiredParameters && parameter is { IsOptional: false })
                 {
-                    required.Add(name);
+                    required.Add((JsonNode)name);
                 }
             }
         }
@@ -388,7 +388,7 @@ internal sealed class ContractSchema
         }
         if (schema["anyOf"] is JsonArray alternatives)
         {
-            alternatives.Add(Shape("null"));
+            alternatives.Add((JsonNode)Shape("null"));
             return schema;
         }
         return new JsonObject { ["anyOf"] = new JsonArray(schema, Shape("null")) };

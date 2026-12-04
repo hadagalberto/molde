@@ -22,7 +22,7 @@ internal sealed partial class GeneratedStock
     [Description("Available units."), Range(0, 9)]
     public required int Units { get; init; }
 
-    public GeneratedStockState State { get; init; }
+    public GeneratedStockState? State { get; init; }
     public List<string>? Tags { get; init; }
     public Dictionary<string, int>? Bins { get; init; }
 }

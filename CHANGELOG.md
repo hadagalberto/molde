@@ -8,6 +8,7 @@
 - Added a Linux Native AOT smoke test, compile-and-run examples in both READMEs, per-assembly line coverage, and opt-in BenchmarkDotNet measurements.
 - Added a manually dispatched dry-run pack workflow and packaged the generator as a compiler analyzer.
 - Reject malformed DataAnnotations regular expressions before wrapping them as JSON Schema patterns.
+- Fixed Native AOT build errors in the schema generator and enabled trim and AOT diagnostics in regular generator builds.
 
 ### Earlier milestones
 
