@@ -18,13 +18,6 @@ public sealed class SdkWireTests
     private const string SkuSchema = """
         {"type":"object","properties":{"sku":{"type":"string"}},"required":["sku"],"additionalProperties":false}
         """;
-    // System.Text.Json's exporter allows a reference-type root to be null.
-    // OpenAI needs an object root, so the nullable contract is inside value.
-    // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/extract-schema
-    private const string OpenAiSkuSchema = """
-        {"type":"object","properties":{"value":{"type":["object","null"],"properties":{"sku":{"type":"string"}},
-          "required":["sku"],"additionalProperties":false}},"required":["value"],"additionalProperties":false}
-        """;
 
     [Theory]
     [InlineData(false)]
@@ -35,13 +28,13 @@ public sealed class SdkWireTests
         // https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
         const string completion = """
             {"id":"chatcmpl-synthetic","object":"chat.completion","created":1,"model":"gpt-4o-mini",
-             "choices":[{"index":0,"message":{"role":"assistant","content":"{\"value\":{\"sku\":\"A7\"}}"},"finish_reason":"stop"}],
+             "choices":[{"index":0,"message":{"role":"assistant","content":"{\"sku\":\"A7\"}"},"finish_reason":"stop"}],
              "usage":{"prompt_tokens":5,"completion_tokens":3,"total_tokens":8}}
             """;
         const string events = """
-            data: {"id":"chatcmpl-synthetic","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":"{\"value\":{\"sku\":\"A"},"finish_reason":null}]}
+            data: {"id":"chatcmpl-synthetic","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":"{\"sku\":\"A"},"finish_reason":null}]}
 
-            data: {"id":"chatcmpl-synthetic","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":"7\"}}"},"finish_reason":"stop"}]}
+            data: {"id":"chatcmpl-synthetic","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":"7\"}"},"finish_reason":"stop"}]}
 
             data: {"id":"chatcmpl-synthetic","object":"chat.completion.chunk","created":1,"model":"gpt-4o-mini","choices":[],"usage":{"prompt_tokens":5,"completion_tokens":3,"total_tokens":8}}
 
@@ -68,7 +61,7 @@ public sealed class SdkWireTests
         await server.AssertRequestAsync($$"""
             {"model":"gpt-4o-mini","messages":[{"role":"user","content":"Name the stock code."}],
              "max_completion_tokens":32,"response_format":{"type":"json_schema","json_schema":{
-             "name":"molde_response","strict":true,"schema":{{OpenAiSkuSchema}}} },
+             "name":"molde_response","strict":true,"schema":{{SkuSchema}}} },
              "tools":[{"type":"function","function":{"name":"count_stock","description":"Counts stock.",
              "strict":true,"parameters":{{SkuSchema}}} }],"tool_choice":"auto"{{streamFields}} }
             """, cancellation);

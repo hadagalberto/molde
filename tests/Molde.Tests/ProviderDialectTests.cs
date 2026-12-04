@@ -369,7 +369,9 @@ public sealed class ProviderDialectTests
     [Fact]
     public void AnthropicToolsNarrowNullableObjectRootsAndKeepOptionalFields()
     {
-        var tool = SchemaExporter.ExportForDialect(typeof(TreeWithOptionalCode), SchemaDialect.AnthropicTool);
+        // Exported CLR roots are already non-null, so use a nullable object root directly.
+        var tool = SchemaCompiler.Compile("""{"type":["object","null"],"properties":{"Code":{"type":["string","null"]}}}""",
+            SchemaDialect.AnthropicTool);
         Assert.Equal("object", tool.Schema.GetProperty("type").GetString());
         Assert.Contains(tool.Transforms, transform => transform.Rule == "require-tool-object-root" &&
             transform.SemanticImpact == SchemaSemanticImpact.ProviderRestriction);
@@ -544,8 +546,8 @@ public sealed class ProviderDialectTests
         JsonTypeInfo info = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() }.GetTypeInfo(typeof(Tree));
         var result = SchemaExporter.ExportForDialect(info, SchemaDialect.OpenAIStrict);
         Assert.Contains("\"$ref\":\"#/$defs/", result.Schema.GetRawText(), StringComparison.Ordinal);
-        Assert.Empty(result.Validate("""{"value":{"code":"A","children":[{"code":"B","children":[]}]}}"""));
-        Assert.NotEmpty(result.Validate("""{"value":{"code":"A","children":[{"code":1,"children":[]}]}}"""));
+        Assert.Empty(result.Validate("""{"code":"A","children":[{"code":"B","children":[]}]}"""));
+        Assert.NotEmpty(result.Validate("""{"code":"A","children":[{"code":1,"children":[]}]}"""));
         Assert.Throws<NotSupportedException>(() => SchemaExporter.ExportForDialect(info, SchemaDialect.Anthropic));
     }
 

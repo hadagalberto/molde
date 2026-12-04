@@ -457,15 +457,16 @@ public sealed class ChatIntegrationTests
         Assert.Equal(0, calls);
     }
 
-    private static async Task<MoldeChatResult<string?>> CollectResult(ScriptedChatClient client, MoldeChatOptions? options = null)
+    // Nullable<T> keeps an explicit null alternative at the root; reference-type roots are non-null.
+    private static async Task<MoldeChatResult<int?>> CollectResult(ScriptedChatClient client, MoldeChatOptions? options = null)
     {
-        MoldeChatResult<string?>? result = null;
-        await foreach (var update in client.GetStreamingResponseAsync(Prompt, Contract<string?>(),
+        MoldeChatResult<int?>? result = null;
+        await foreach (var update in client.GetStreamingResponseAsync(Prompt, Contract<int?>(),
             options: options, cancellationToken: TestContext.Current.CancellationToken))
         {
             result = update.Result;
         }
-        return Assert.IsType<MoldeChatResult<string?>>(result);
+        return Assert.IsType<MoldeChatResult<int?>>(result);
     }
 
     private static ChatResponse Response(string text, int? input = null, int? output = null) =>

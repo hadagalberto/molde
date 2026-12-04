@@ -133,9 +133,12 @@ public sealed class SchemaExporterTests
     [InlineData("""{"Value":1,"next~/%#é":null}""", true)]
     public void RewritesRecursiveReferencesUnderDefinitionsAndEscapesUriFragments(string document, bool valid)
     {
+        // The root is a non-null copy of the exporter's entry. Nested uses keep
+        // referencing the exporter graph under $defs/root.
         JsonObject schema = SchemaExporter.Export(typeof(Link));
-        Assert.NotNull(schema["$defs"]);
-        Assert.Equal("#/$defs/root", schema["$ref"]!.GetValue<string>());
+        Assert.NotNull(schema["$defs"]!["root"]);
+        Assert.Null(schema["$ref"]);
+        Assert.Contains("\"$ref\":\"#/$defs/root", schema.ToJsonString(), StringComparison.Ordinal);
         Check(schema, document, valid);
     }
 

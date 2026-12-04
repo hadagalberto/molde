@@ -59,8 +59,20 @@ public static class SchemaExporter
             },
         });
 
+        // The exporter marks every reference-type root as nullable because it cannot
+        // see the annotation of a type argument. A request for T asks for a T, so the
+        // root is non-null. Nullable<T> roots keep their explicit null alternative.
+        bool nonNullRoot = !typeInfo.Type.IsValueType && exported is JsonObject { } entry && AcceptsNullType(entry);
         if (hasReferences)
         {
+            if (nonNullRoot)
+            {
+                // References into the graph keep the exporter's contract for nested uses.
+                JsonObject copy = WithoutNullType((JsonObject)exported.DeepClone());
+                copy.Insert(0, "$schema", SchemaDocument.Dialect);
+                copy["$defs"] = new JsonObject { ["root"] = exported };
+                return copy;
+            }
             return new JsonObject
             {
                 ["$schema"] = SchemaDocument.Dialect,
@@ -70,7 +82,24 @@ public static class SchemaExporter
         }
 
         JsonObject result = SchemaAnnotations.AsObject(exported);
+        if (nonNullRoot)
+        {
+            WithoutNullType(result);
+        }
         result.Insert(0, "$schema", SchemaDocument.Dialect);
         return result;
+    }
+
+    private static bool AcceptsNullType(JsonObject schema) =>
+        schema["type"] is JsonArray types && types.Count > 1 && types.Any(type => type?.GetValue<string>() == "null");
+
+    private static JsonObject WithoutNullType(JsonObject schema)
+    {
+        if (AcceptsNullType(schema))
+        {
+            string[] types = [.. ((JsonArray)schema["type"]!).Select(type => type!.GetValue<string>()).Where(type => type != "null")];
+            schema["type"] = types.Length == 1 ? JsonValue.Create(types[0]) : new JsonArray([.. types.Select(type => JsonValue.Create(type))]);
+        }
+        return schema;
     }
 }

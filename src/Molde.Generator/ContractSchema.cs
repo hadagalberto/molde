@@ -56,10 +56,6 @@ internal sealed class ContractSchema
                 _definitions.Remove(name);
             }
         }
-        if (model.IsReferenceType)
-        {
-            root = NullableSchema(root);
-        }
         root.Insert(0, "$schema", "https://json-schema.org/draft/2020-12/schema");
         if (_definitions.Count != 0)
         {

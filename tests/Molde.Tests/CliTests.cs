@@ -12,15 +12,14 @@ public sealed class CliTests
     public void SchemaWritesJsonAndOptionallyExplainsItsOpenAiRewrites(bool explain)
     {
         // OpenAI requires all object properties and disallows additional properties.
-        // System.Text.Json exports a nullable root for classes, so it is nested in value.
+        // A requested class root is non-null, so it is sent without an envelope.
         // https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat
         // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/extract-schema
         string[] arguments = ["schema", typeof(Stock).Assembly.Location, typeof(Stock).FullName!, "--dialect", "openai-strict"];
         var (code, output, error) = Run(explain ? [.. arguments, "--explain"] : arguments);
         Assert.Equal(0, code);
         Assert.True(JsonElement.DeepEquals(JsonElement.Parse("""
-            {"type":"object","properties":{"value":{"type":["object","null"],"properties":{"Code":{"type":"string"}},
-              "required":["Code"],"additionalProperties":false}},"required":["value"],"additionalProperties":false}
+            {"type":"object","properties":{"Code":{"type":"string"}},"required":["Code"],"additionalProperties":false}
             """), JsonElement.Parse(output)), output);
         if (explain)
         {
@@ -154,10 +153,11 @@ public sealed class CliTests
                 Assert.Equal(0, result.Code);
                 if (tokens[1] == "schema")
                 {
-                    // OpenAI's root is an object even when the CLR contract permits null.
+                    // OpenAI's root is an object, and a requested class root needs no envelope.
                     // https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat
                     Assert.Equal("object", JsonElement.Parse(result.Output).GetProperty("type").GetString());
-                    Assert.Contains("wrap-root", result.Error, StringComparison.Ordinal);
+                    Assert.Contains("close-object", result.Error, StringComparison.Ordinal);
+                    Assert.DoesNotContain("wrap-root", result.Error, StringComparison.Ordinal);
                 }
                 else
                 {

@@ -7,11 +7,12 @@ if (JsonSerializer.IsReflectionEnabledByDefault)
     return 1;
 }
 
-// OpenAI requires an object envelope for the nullable record root.
+// OpenAI requires an object root. The requested record root is a non-null object.
 // https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas
 CompiledSchema schema = ShelfCount.MoldeContract.Compile(SchemaDialect.OpenAIStrict);
-if (schema.Validate("""{"value":{"code":"A07","units":7}}""").Count != 0 ||
-    schema.Validate("""{"value":{"code":"A07","units":"7"}}""").Count == 0)
+if (schema.Validate("""{"code":"A07","units":7}""").Count != 0 ||
+    schema.Validate("""{"code":"A07","units":"7"}""").Count == 0 ||
+    schema.Validate("null").Count == 0)
 {
     return 2;
 }

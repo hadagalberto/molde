@@ -31,7 +31,7 @@ The generated `ShelfCount.MoldeContract.SchemaJson` is a draft 2020-12 JSON stri
 
 ## Compile-time contract
 
-- The generator understands public properties, included fields, `JsonPropertyName`, `JsonIgnore`, required properties and constructor parameters, built-in naming policies, nullable values, arrays, common generic collections, string-keyed dictionaries, and recursive model types. Polymorphic abstract classes can declare concrete subclasses with distinct string or integer discriminators. A reference type at the root allows JSON null.
+- The generator understands public properties, included fields, `JsonPropertyName`, `JsonIgnore`, required properties and constructor parameters, built-in naming policies, nullable values, arrays, common generic collections, string-keyed dictionaries, and recursive model types. Polymorphic abstract classes can declare concrete subclasses with distinct string or integer discriminators. The root is non-null, matching the runtime exporter. Nullable members keep their null alternative.
 - Integer enums use an integer schema. String enums use their declared names, including `JsonStringEnumMemberName`, and allow the serializer's integer fallback.
 - XML `summary` text and `Description` populate descriptions. `Description` takes precedence on the same symbol. Standard length, range, regex, email and URL annotations use the [generic validation mappings](validation.md). The generator parses string range bounds as invariant numbers.
 - `MOLDE001` identifies unsupported contracts. For custom converters, polymorphic fallback, unsupported collection types or serializer settings, use `SchemaExporter.Export(JsonTypeInfo)` with the desired context. See [known limitations](limitations.md).

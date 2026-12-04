@@ -99,9 +99,9 @@ public sealed class GeneratorTests
         // every property to be required in its strict wire contract.
         // https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas
         var schema = GeneratedNode.MoldeContract.Compile(SchemaDialect.OpenAIStrict);
-        Assert.Empty(schema.Validate("""{"value":{"id":1,"child":{"id":2,"child":null}}}"""));
-        Assert.NotEmpty(schema.Validate("""{"value":{"id":1,"child":{"child":null}}}"""));
-        Assert.NotEmpty(schema.Validate("""{"value":{"id":1,"child":{}}}"""));
+        Assert.Empty(schema.Validate("""{"id":1,"child":{"id":2,"child":null}}"""));
+        Assert.NotEmpty(schema.Validate("""{"id":1,"child":{"child":null}}"""));
+        Assert.NotEmpty(schema.Validate("""{"id":1,"child":{}}"""));
     }
 
     [Fact]
@@ -335,9 +335,10 @@ public sealed class GeneratorTests
             """;
         var (compilation, driver) = Run(code);
         const string expected = """
-            {"$schema":"https://json-schema.org/draft/2020-12/schema","type":["object","null"],"properties":{"Enabled":{"type":"boolean"}}}
+            {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"Enabled":{"type":"boolean"}}}
             """;
-        // A reference-type root admits null. A bool serializes as a JSON boolean.
+        // A requested root is non-null, as in Microsoft.Extensions.AI's exporter. A bool serializes as a JSON boolean.
+        // https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.aijsonutilities.createjsonschema
         // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/extract-schema
         Assert.True(JsonElement.DeepEquals(JsonElement.Parse(expected), JsonElement.Parse(GetSchema(driver))));
         driver = driver.RunGenerators(compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(
