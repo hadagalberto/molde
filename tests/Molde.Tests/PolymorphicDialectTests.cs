@@ -116,15 +116,30 @@ public sealed class PolymorphicDialectTests
         Assert.Throws<NotSupportedException>(() => SchemaCompiler.Compile(schema, SchemaDialect.OpenAIStrict));
     }
 
-    [Theory]
-    [InlineData("""{"required":["kind"],"anyOf":[{"const":{"kind":"a"}},{"type":"null"}]}""", SchemaDialect.Ollama)]
-    [InlineData("""{"required":["kind"],"anyOf":[{"enum":[{"kind":"a"},7]},{"type":"null"}]}""", SchemaDialect.Ollama)]
-    [InlineData("""{"required":["kind"],"anyOf":[{"allOf":[{"type":"object","properties":{"kind":{"const":"a"}}}]},{"type":"null"}]}""", SchemaDialect.Anthropic)]
-    public void AnUntypedBranchThatAcceptsObjectsIsRejected(string schema, SchemaDialect dialect)
+    [Fact]
+    public void AnUntypedBranchThatAcceptsObjectsIsRejected()
     {
-        // An untyped branch may still accept objects, so it would need the requirement it cannot hold.
+        // An untyped allOf branch may still accept objects, so it would need the requirement it cannot hold.
+        // Untyped object literals are rejected earlier by every provider profile.
+        const string schema = """
+            {"required":["kind"],"anyOf":[{"allOf":[{"type":"object","properties":{"kind":{"const":"a"}}}]},{"type":"null"}]}
+            """;
+        var error = Assert.Throws<NotSupportedException>(() => SchemaCompiler.Compile(schema, SchemaDialect.Anthropic));
+        Assert.Contains("'/anyOf/0'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("untyped union branch", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(ProviderDialects))]
+    public void AUnionWithSiblingPropertiesStillNeedsExplicitBranches(SchemaDialect dialect)
+    {
+        // Only `required` is distributed. Sibling properties would need a merge with each branch.
+        const string schema = """
+            {"required":["kind"],"properties":{"kind":{"type":"string"}},
+             "anyOf":[{"type":"object","properties":{"kind":{"const":"a"}}}]}
+            """;
         var error = Assert.Throws<NotSupportedException>(() => SchemaCompiler.Compile(schema, dialect));
-        Assert.Contains("/anyOf/0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("needs explicit branches", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
