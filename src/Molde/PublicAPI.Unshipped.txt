@@ -1,0 +1,11 @@
+#nullable enable
+Molde.SchemaExporter
+Molde.SchemaValidator
+Molde.SchemaValidator.Validate(string! instance) -> System.Collections.Generic.IReadOnlyList<Molde.ValidationError!>!
+Molde.ValidationError
+Molde.ValidationError.InstanceLocation.get -> string!
+Molde.ValidationError.KeywordLocation.get -> string!
+Molde.ValidationError.Message.get -> string!
+static Molde.SchemaExporter.Export(System.Text.Json.Serialization.Metadata.JsonTypeInfo! typeInfo) -> System.Text.Json.Nodes.JsonObject!
+static Molde.SchemaExporter.Export(System.Type! type, System.Text.Json.JsonSerializerOptions? options = null) -> System.Text.Json.Nodes.JsonObject!
+static Molde.SchemaValidator.Parse(string! schema) -> Molde.SchemaValidator!

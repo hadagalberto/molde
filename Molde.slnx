@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Molde/Molde.csproj" />
+    <Project Path="src/Molde.Extensions.AI/Molde.Extensions.AI.csproj" />
+    <Project Path="src/Molde.Generator/Molde.Generator.csproj" />
+    <Project Path="src/molde-cli/molde-cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Molde.Tests/Molde.Tests.csproj" />
+  </Folder>
+</Solution>

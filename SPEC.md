@@ -22,6 +22,13 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 - Errors as `ValidationError {instanceLocation (JSON Pointer), keywordLocation, message}`, mapped back to C# member paths.
 - Post-deserialisation validation of DataAnnotations and of constraints the dialect could not express.
 
+### Milestone 1 contract
+
+- `SchemaExporter` exports the Generic dialect. Schemas with references put the exporter graph under `$defs/root` and rebase its JSON Pointers. Keeping the graph intact preserves the serializer's distinct contracts for properties and polymorphic branches.
+- `SchemaValidator` accepts draft 2020-12 boolean schemas and the structural keyword subset listed in [validation](docs/validation.md). References resolve within a single document by JSON Pointer. Resource identifiers, anchors, and keywords that depend on evaluated-location annotations are rejected during schema loading. This keeps resolution independent of any external schema registry.
+- `format` follows draft 2020-12 annotation semantics. `EmailAddress` and `Url` therefore provide format metadata in the generic schema. CLR member-path mapping and post-deserialization DataAnnotations validation belong to the typed validation stage.
+- The solution scaffolds the integration, generator and CLI projects. The milestone ships the core library and exercises the source-generated System.Text.Json metadata overload. The Molde generator, provider dialects, CLI commands and their AOT smoke tests belong to later milestones.
+
 ## Streaming partial objects
 
 - `MoldeStream<T>`: feed text deltas (strings) as they arrive; get `IAsyncEnumerable<Partial<T>>` snapshots where completed members are set, in-progress strings are exposed as they grow, and `Partial<T>.Completed` paths are known. Incremental tokenizer that never re-parses the whole buffer (O(n) total work proven by an operation-count test, not wall-clock).
