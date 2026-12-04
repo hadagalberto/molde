@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Molde.Examples;
 
 namespace Molde.Tests;
@@ -29,6 +30,33 @@ public sealed class ReadmeTests
         // https://json-schema.org/draft/2020-12/json-schema-validation#name-maxlength
         Assert.Equal("AB3", DialectExample.ReadCode("""{"value":"AB3"}"""));
         Assert.Throws<ArgumentException>(() => DialectExample.ReadCode("""{"value":"ABCD"}"""));
+    }
+
+    [Fact]
+    public async Task StreamingDocsExampleMatchesCompiledSourceAndRuns()
+    {
+        AssertCompiledExample(Path.Combine("docs", "streaming.md"), "StreamingExample.cs");
+
+        // The first delta ends inside the label. The second completes the label
+        // and supplies an integer. RFC 8259 §§4, 6–7 define both token boundaries.
+        // https://www.rfc-editor.org/rfc/rfc8259.txt
+        var previews = new List<string>();
+        StockUpdate result = await StreamingExample.ReadAsync(Input("```json\n{\"label\":\"A", "7\",\"units\":2}\n```"),
+            previews.Add, TestContext.Current.CancellationToken);
+        Assert.Equal<string>(["A", "A7"], previews);
+        Assert.Equal(new StockUpdate("A7", 2), result);
+
+        await Assert.ThrowsAsync<JsonException>(() => StreamingExample.ReadAsync(Input("{\"units\":\"many\"}"),
+            previews.Add, TestContext.Current.CancellationToken));
+
+        static async IAsyncEnumerable<string> Input(params string[] deltas)
+        {
+            await Task.Yield();
+            foreach (string delta in deltas)
+            {
+                yield return delta;
+            }
+        }
     }
 
     private static void AssertCompiledExample(string document, string example)

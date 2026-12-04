@@ -42,6 +42,13 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 - Early failure: when the partial JSON can no longer satisfy the schema (wrong type, unknown property under `additionalProperties:false`, enum prefix with no match, string past maxLength), report `Doomed` with the reason so the caller can cancel the request. Must never report doomed for a prefix that has a valid completion (property test generating valid documents and checking every prefix).
 - Tolerates the common wrappers models emit: markdown code fences and leading/trailing prose (configurable, recorded as diagnostics).
 
+### Milestone 3 contract
+
+- `MoldeStream<T>.ReadAsync` reads one payload per enumeration using `JsonTypeInfo<T>`. It yields changed previews at delta boundaries and one terminal result. Completed JSON Pointers accumulate in token completion order, so chunk boundaries affect preview cadence while completed values and the final result stay invariant.
+- The tokenizer advances through each input code unit incrementally. Typed previews close open containers and strings in a temporary projection and deserialize it using preview metadata. Work to materialize a preview grows with its size because every snapshot is a separate value. Final deserialization uses the original metadata, preserving required members and converters.
+- Early schema checks follow assertions that are mandatory at the current location, including local references and `allOf`. Other assertions use the existing validator when the root value closes. This conservative approach allows a caller to stop consuming a provably invalid stream without guessing which alternatives or conditional branches might still succeed.
+- Strict JSON is the default. Fence and prose support are independent opt-ins, with framing rules, diagnostics and limitations in [streaming](docs/streaming.md). Streaming provider wire decoding, repair and SDK integration belong to later milestones.
+
 ## Microsoft.Extensions.AI integration
 
 - `chatClient.GetResponseAsync<T>(...)` / `GetStreamingResponseAsync<T>` style helpers that select the dialect from the provider, attach the schema via `ChatResponseFormat.ForJsonSchema`, validate, and run an optional repair loop: on validation failure send the errors back as a follow-up message, bounded attempts, all attempts returned in a result object with usage summed.

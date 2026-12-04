@@ -14,7 +14,7 @@ internal readonly record struct JsonDecimal(int Sign, string Digits, BigInteger 
 
     public static JsonDecimal FromCount(int count) => Parse(count.ToString(CultureInfo.InvariantCulture));
 
-    private static JsonDecimal Parse(ReadOnlySpan<char> text)
+    public static JsonDecimal Parse(ReadOnlySpan<char> text)
     {
         bool negative = text[0] == '-';
         if (negative)

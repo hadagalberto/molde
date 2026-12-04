@@ -16,5 +16,6 @@
     <None Include="../../README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../README.pt-BR.md" Link="README.pt-BR.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/dialects.md" Link="docs/dialects.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/streaming.md" Link="docs/streaming.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -28,3 +28,5 @@ public static class StockExample
 ```
 
 Consulte a [documentação de validação](docs/validation.md) para conhecer as palavras-chave aceitas, o mapeamento de DataAnnotations e as limitações.
+
+Use [`MoldeStream<T>`](docs/streaming.md) para ler valores parciais tipados, acompanhar os caminhos JSON concluídos e detectar quando a resposta já não pode atender ao esquema.

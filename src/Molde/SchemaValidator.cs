@@ -9,6 +9,8 @@ public sealed class SchemaValidator
 
     private SchemaValidator(SchemaDocument schema) => _schema = schema;
 
+    internal SchemaDocument Document => _schema;
+
     /// <summary>Parses and checks a JSON Schema document before evaluating any instances.</summary>
     /// <exception cref="JsonException">The schema is malformed JSON or contains duplicate property names.</exception>
     /// <exception cref="ArgumentException">A supported keyword has an invalid value.</exception>
@@ -25,6 +27,8 @@ public sealed class SchemaValidator
     public IReadOnlyList<ValidationError> Validate(string instance)
     {
         ArgumentNullException.ThrowIfNull(instance);
-        return new SchemaEvaluation(_schema).Validate(SchemaDocument.ParseJson(instance));
+        return Validate(SchemaDocument.ParseJson(instance));
     }
+
+    internal IReadOnlyList<ValidationError> Validate(JsonElement instance) => new SchemaEvaluation(_schema).Validate(instance);
 }

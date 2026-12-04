@@ -28,3 +28,5 @@ public static class StockExample
 ```
 
 See [validation and known limitations](docs/validation.md) for the supported keywords, DataAnnotations mappings, and test fixture sources. A [Portuguese README](README.pt-BR.md) is also available.
+
+Use [`MoldeStream<T>`](docs/streaming.md) to read typed previews from text deltas, track completed JSON paths, and detect when a response can no longer satisfy its schema.
