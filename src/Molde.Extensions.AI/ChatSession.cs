@@ -139,11 +139,13 @@ internal sealed class ChatSession<T>
         return message.ToString();
     }
 
+    // ProviderName follows the OpenTelemetry gen_ai.provider.name values where possible
+    // (openai, azure.ai.openai, anthropic, gcp.gemini, gcp.gen_ai, gcp.vertex_ai).
     private static SchemaDialect SelectDialect(string? provider) => provider?.ToUpperInvariant() switch
     {
-        "OPENAI" or "AZUREOPENAI" or "AZURE OPENAI" or "AZURE-OPENAI" or "AZURE_OPENAI" => SchemaDialect.OpenAIStrict,
+        "OPENAI" or "AZURE.AI.OPENAI" or "AZUREOPENAI" or "AZURE OPENAI" or "AZURE-OPENAI" or "AZURE_OPENAI" => SchemaDialect.OpenAIStrict,
         "ANTHROPIC" => SchemaDialect.Anthropic,
-        "GEMINI" or "GOOGLE" or "GOOGLE-GEMINI" or "GOOGLEAI" or "VERTEXAI" => SchemaDialect.Gemini,
+        "GCP.GEMINI" or "GCP.GEN_AI" or "GCP.VERTEX_AI" or "GEMINI" or "GOOGLE" or "GOOGLE-GEMINI" or "GOOGLEAI" or "VERTEXAI" => SchemaDialect.Gemini,
         "OLLAMA" => SchemaDialect.Ollama,
         _ => SchemaDialect.Generic,
     };

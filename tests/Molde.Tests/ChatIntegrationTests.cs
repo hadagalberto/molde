@@ -260,6 +260,15 @@ public sealed class ChatIntegrationTests
     [InlineData("google-gemini", null, SchemaDialect.Gemini)]
     [InlineData("Azure OpenAI", null, SchemaDialect.OpenAIStrict)]
     [InlineData("openai", SchemaDialect.Generic, SchemaDialect.Generic)]
+    // ChatClientMetadata.ProviderName follows the OpenTelemetry gen_ai.provider.name
+    // well-known values where possible.
+    // https://learn.microsoft.com/dotnet/api/microsoft.extensions.ai.chatclientmetadata.providername
+    // https://github.com/open-telemetry/semantic-conventions/blob/main/docs/registry/attributes/gen-ai.md#gen-ai-provider-name
+    [InlineData("gcp.gemini", null, SchemaDialect.Gemini)]
+    [InlineData("gcp.gen_ai", null, SchemaDialect.Gemini)]
+    [InlineData("gcp.vertex_ai", null, SchemaDialect.Gemini)]
+    [InlineData("azure.ai.openai", null, SchemaDialect.OpenAIStrict)]
+    [InlineData("azure.ai.inference", null, SchemaDialect.Generic)]
     public async Task SelectsDialectFromMetadataUnlessOverridden(string provider, SchemaDialect? requested, SchemaDialect expected)
     {
         using var client = new ScriptedChatClient(provider, [Response(expected == SchemaDialect.OpenAIStrict ? """{"value":42}""" : "42")]);
