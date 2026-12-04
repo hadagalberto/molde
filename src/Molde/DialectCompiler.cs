@@ -557,6 +557,10 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
                 Record(JsonPointer.Append(path, "required"), "require-all-properties", previous, all, SchemaSemanticImpact.WireShape);
             }
         }
+        if (_openAi || _anthropic)
+        {
+            CheckDroppedNames(node, path, properties);
+        }
         if ((_openAi || _anthropic) && result["additionalProperties"]?.GetValue<bool>() != false)
         {
             string location = JsonPointer.Append(path, "additionalProperties");
@@ -565,6 +569,96 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             Record(location, "close-object", before, result["additionalProperties"], SchemaSemanticImpact.ProviderRestriction);
         }
     }
+
+    // The provider closes this object, so it can only contain declared properties.
+    // In-place keywords that the provider drops may name other members. Their
+    // assertions remain in post-validation, but a document that needs such a member
+    // could never be generated. This is a sufficient check, not a satisfiability proof.
+    private void CheckDroppedNames(JsonElement node, string path, JsonObject? properties)
+    {
+        foreach (JsonProperty keyword in node.EnumerateObject())
+        {
+            IEnumerable<string> subschemas = keyword.Name switch
+            {
+                "allOf" => Indexes(keyword.Value).Select(index => JsonPointer.Append(JsonPointer.Append(path, "allOf"), index)),
+                "if" or "then" or "else" => [JsonPointer.Append(path, keyword.Name)],
+                "dependentSchemas" => keyword.Value.EnumerateObject().Select(entry =>
+                    JsonPointer.Append(JsonPointer.Append(path, "dependentSchemas"), entry.Name)),
+                _ => [],
+            };
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            bool open = false;
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string subschema in subschemas)
+            {
+                open |= CollectNames(subschema, names, visited);
+            }
+            if (keyword.Name == "dependentRequired")
+            {
+                foreach (JsonProperty dependency in keyword.Value.EnumerateObject())
+                {
+                    names.UnionWith(dependency.Value.EnumerateArray().Select(name => name.GetString()!));
+                }
+            }
+            string? undeclared = names.FirstOrDefault(name => properties?.ContainsKey(name) != true);
+            if (open || undeclared is not null)
+            {
+                string member = undeclared is null ? "undeclared properties" : $"property '{undeclared}'";
+                throw Unsupported(JsonPointer.Append(path, keyword.Name),
+                    $"The provider closes this object, so it cannot generate the {member} named by '{keyword.Name}'. Declare it in properties.");
+            }
+        }
+    }
+
+    private bool CollectNames(string path, HashSet<string> names, HashSet<string> visited)
+    {
+        JsonElement schema = source[path];
+        if (!visited.Add(path) || schema.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+        bool open = schema.TryGetProperty("patternProperties", out _) ||
+            schema.TryGetProperty("additionalProperties", out JsonElement additional) && additional.ValueKind != JsonValueKind.False;
+        if (schema.TryGetProperty("properties", out JsonElement declared))
+        {
+            names.UnionWith(declared.EnumerateObject().Select(property => property.Name));
+        }
+        names.UnionWith(Required(schema));
+        foreach (JsonProperty keyword in schema.EnumerateObject())
+        {
+            string location = JsonPointer.Append(path, keyword.Name);
+            switch (keyword.Name)
+            {
+                case "$ref":
+                    open |= CollectNames(source.ReferenceTarget(location), names, visited);
+                    break;
+                case "allOf" or "anyOf" or "oneOf":
+                    foreach (int index in Indexes(keyword.Value))
+                    {
+                        open |= CollectNames(JsonPointer.Append(location, index), names, visited);
+                    }
+                    break;
+                case "if" or "then" or "else":
+                    open |= CollectNames(location, names, visited);
+                    break;
+                case "dependentSchemas":
+                    foreach (JsonProperty dependency in keyword.Value.EnumerateObject())
+                    {
+                        open |= CollectNames(JsonPointer.Append(location, dependency.Name), names, visited);
+                    }
+                    break;
+                case "dependentRequired":
+                    foreach (JsonProperty dependency in keyword.Value.EnumerateObject())
+                    {
+                        names.UnionWith(dependency.Value.EnumerateArray().Select(name => name.GetString()!));
+                    }
+                    break;
+            }
+        }
+        return open;
+    }
+
+    private static IEnumerable<int> Indexes(JsonElement array) => Enumerable.Range(0, array.GetArrayLength());
 
     private void ConvertOpenApi(JsonObject result, string path)
     {
