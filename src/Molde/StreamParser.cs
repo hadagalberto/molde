@@ -4,9 +4,10 @@ namespace Molde;
 
 // Framing is independent of the JSON grammar. After choosing a payload start,
 // the parser never searches for a replacement payload if the first one fails.
-internal sealed class StreamParser(SchemaValidator validator, MoldeStreamOptions options)
+internal sealed class StreamParser(SchemaDocument schema, MoldeStreamOptions options,
+    Func<JsonElement, IReadOnlyList<ValidationError>>? validate = null)
 {
-    private readonly StreamTokenizer _tokenizer = new(new StreamSchema(validator.Document));
+    private readonly StreamTokenizer _tokenizer = new(new StreamSchema(schema));
     private readonly List<StreamDiagnostic> _diagnostics = [];
     private State _state;
     private long _offset;
@@ -15,6 +16,11 @@ internal sealed class StreamParser(SchemaValidator validator, MoldeStreamOptions
     private bool _separated;
     private int _matched;
     private string _probe = "";
+
+    public StreamParser(SchemaValidator validator, MoldeStreamOptions options)
+        : this(validator.Document, options, validator.Validate)
+    {
+    }
 
     public IReadOnlyList<string> Completed => _tokenizer.Completed;
     public IReadOnlyList<StreamDiagnostic> Diagnostics => Array.AsReadOnly(_diagnostics.ToArray());
@@ -318,8 +324,10 @@ internal sealed class StreamParser(SchemaValidator validator, MoldeStreamOptions
         try
         {
             Payload = SchemaDocument.ParseJson(_tokenizer.GetJson()!);
-            IReadOnlyList<ValidationError> errors = validator.Validate(Payload);
-            Error = errors.Count == 0 ? null : errors[0];
+            if (validate?.Invoke(Payload) is { Count: > 0 } errors)
+            {
+                Error = errors[0];
+            }
         }
         catch (JsonException exception)
         {

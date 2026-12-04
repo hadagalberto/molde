@@ -39,40 +39,83 @@ public sealed class CompiledSchema
     public IReadOnlyList<ValidationError> Validate(string instance, out JsonElement payload)
     {
         ArgumentNullException.ThrowIfNull(instance);
+        var errors = Validate(SchemaDocument.ParseJson(instance), out payload, out _);
+        if (errors.Count != 0)
+        {
+            payload = default;
+        }
+        return errors;
+    }
+
+    internal SchemaDocument StreamDocument => _wire ?? _source;
+    internal SchemaDocument SourceDocument => _source;
+
+    internal IReadOnlyList<ValidationError> Validate(JsonElement instance, out JsonElement payload, out bool wireFailure)
+    {
         payload = default;
-        JsonElement decoded = SchemaDocument.ParseJson(instance);
+        wireFailure = false;
+        JsonElement decoded = instance;
         if (_wire is not null)
         {
             var evaluation = new SchemaEvaluation(_wire, _nullSentinels);
-            var wireErrors = evaluation.Validate(decoded);
+            var wireErrors = evaluation.Validate(instance);
             if (wireErrors.Count != 0)
             {
+                wireFailure = true;
                 return wireErrors;
             }
-
-            if (evaluation.OmittedProperties.Count != 0)
-            {
-                var buffer = new ArrayBufferWriter<byte>();
-                var omissions = evaluation.OmittedProperties.ToHashSet(StringComparer.Ordinal);
-                using (var writer = new Utf8JsonWriter(buffer))
-                {
-                    WritePayload(writer, decoded, "", omissions);
-                }
-                decoded = JsonElement.Parse(buffer.WrittenSpan);
-            }
+            decoded = RemoveOmissions(instance, evaluation.OmittedProperties);
         }
 
+        decoded = Unwrap(decoded);
+        var errors = new SchemaEvaluation(_source).Validate(decoded);
+        payload = decoded;
+        return errors;
+    }
+
+    internal string PayloadPath(string wirePath)
+    {
+        const string envelope = "/" + DialectCompiler.WrapperProperty;
+        return _wrapped && (wirePath == envelope || wirePath.StartsWith(envelope + "/", StringComparison.Ordinal))
+            ? wirePath[envelope.Length..] : wirePath;
+    }
+
+    internal JsonElement Unwrap(JsonElement value)
+    {
         if (_wrapped)
         {
-            decoded = decoded.GetProperty(DialectCompiler.WrapperProperty);
+            return value.ValueKind == JsonValueKind.Object && value.TryGetProperty(DialectCompiler.WrapperProperty, out var member)
+                ? member : default;
         }
+        return value;
+    }
 
-        var errors = new SchemaEvaluation(_source).Validate(decoded);
-        if (errors.Count == 0)
+    internal JsonElement DecodePreview(JsonElement instance)
+    {
+        if (_wire is not null && _nullSentinels is { Count: > 0 })
         {
-            payload = decoded;
+            // A preview can omit required members that have not arrived. Only
+            // use omissions that the evaluator can attribute to this projection.
+            var evaluation = new SchemaEvaluation(_wire, _nullSentinels);
+            evaluation.Validate(instance);
+            instance = RemoveOmissions(instance, evaluation.OmittedProperties);
         }
-        return errors;
+        return Unwrap(instance);
+    }
+
+    private static JsonElement RemoveOmissions(JsonElement instance, IReadOnlyList<string> omittedProperties)
+    {
+        if (omittedProperties.Count == 0)
+        {
+            return instance;
+        }
+        var buffer = new ArrayBufferWriter<byte>();
+        var omissions = omittedProperties.ToHashSet(StringComparer.Ordinal);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            WritePayload(writer, instance, "", omissions);
+        }
+        return JsonElement.Parse(buffer.WrittenSpan);
     }
 
     private static void WritePayload(Utf8JsonWriter writer, JsonElement value, string path, HashSet<string> omissions)

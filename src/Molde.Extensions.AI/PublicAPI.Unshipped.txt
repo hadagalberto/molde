@@ -1,0 +1,34 @@
+#nullable enable
+Molde.Extensions.AI.MoldeChatAttempt
+Molde.Extensions.AI.MoldeChatAttempt.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Molde.StreamDiagnostic!>!
+Molde.Extensions.AI.MoldeChatAttempt.Errors.get -> System.Collections.Generic.IReadOnlyList<Molde.Extensions.AI.MoldeChatError!>!
+Molde.Extensions.AI.MoldeChatAttempt.Response.get -> Microsoft.Extensions.AI.ChatResponse!
+Molde.Extensions.AI.MoldeChatClientExtensions
+Molde.Extensions.AI.MoldeChatError
+Molde.Extensions.AI.MoldeChatError.InstanceLocation.get -> string!
+Molde.Extensions.AI.MoldeChatError.KeywordLocation.get -> string!
+Molde.Extensions.AI.MoldeChatError.MemberPath.get -> string?
+Molde.Extensions.AI.MoldeChatError.Message.get -> string!
+Molde.Extensions.AI.MoldeChatOptions
+Molde.Extensions.AI.MoldeChatOptions.Dialect.get -> Molde.SchemaDialect?
+Molde.Extensions.AI.MoldeChatOptions.Dialect.init -> void
+Molde.Extensions.AI.MoldeChatOptions.MaxRepairAttempts.get -> int
+Molde.Extensions.AI.MoldeChatOptions.MaxRepairAttempts.init -> void
+Molde.Extensions.AI.MoldeChatOptions.MoldeChatOptions() -> void
+Molde.Extensions.AI.MoldeChatOptions.StreamOptions.get -> Molde.MoldeStreamOptions?
+Molde.Extensions.AI.MoldeChatOptions.StreamOptions.init -> void
+Molde.Extensions.AI.MoldeChatResult<T>
+Molde.Extensions.AI.MoldeChatResult<T>.Attempts.get -> System.Collections.Generic.IReadOnlyList<Molde.Extensions.AI.MoldeChatAttempt!>!
+Molde.Extensions.AI.MoldeChatResult<T>.Schema.get -> Molde.CompiledSchema!
+Molde.Extensions.AI.MoldeChatResult<T>.Success.get -> bool
+Molde.Extensions.AI.MoldeChatResult<T>.Usage.get -> Microsoft.Extensions.AI.UsageDetails?
+Molde.Extensions.AI.MoldeChatResult<T>.Value.get -> T?
+Molde.Extensions.AI.MoldeChatUpdate<T>
+Molde.Extensions.AI.MoldeChatUpdate<T>.AttemptNumber.get -> int
+Molde.Extensions.AI.MoldeChatUpdate<T>.Result.get -> Molde.Extensions.AI.MoldeChatResult<T>?
+Molde.Extensions.AI.MoldeChatUpdate<T>.Snapshot.get -> Molde.Partial<T>?
+Molde.Extensions.AI.MoldeFunctionExtensions
+static Molde.Extensions.AI.MoldeChatClientExtensions.GetResponseAsync<T>(this Microsoft.Extensions.AI.IChatClient! client, System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage!>! messages, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, Microsoft.Extensions.AI.ChatOptions? chatOptions = null, Molde.Extensions.AI.MoldeChatOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Molde.Extensions.AI.MoldeChatResult<T>!>!
+static Molde.Extensions.AI.MoldeChatClientExtensions.GetStreamingResponseAsync<T>(this Microsoft.Extensions.AI.IChatClient! client, System.Collections.Generic.IEnumerable<Microsoft.Extensions.AI.ChatMessage!>! messages, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, Microsoft.Extensions.AI.ChatOptions? chatOptions = null, Molde.Extensions.AI.MoldeChatOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Molde.Extensions.AI.MoldeChatUpdate<T>!>!
+static Molde.Extensions.AI.MoldeFunctionExtensions.CompileParameterSchema(this Microsoft.Extensions.AI.AIFunction! function, Molde.SchemaDialect dialect) -> Molde.CompiledSchema!
+static Molde.Extensions.AI.MoldeFunctionExtensions.WithMoldeSchema(this Microsoft.Extensions.AI.AIFunction! function, Molde.SchemaDialect dialect) -> Microsoft.Extensions.AI.AIFunction!

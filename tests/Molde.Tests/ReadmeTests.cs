@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 using Molde.Examples;
 
 namespace Molde.Tests;
@@ -57,6 +58,26 @@ public sealed class ReadmeTests
                 yield return delta;
             }
         }
+    }
+
+    [Fact]
+    public async Task ChatDocsExampleMatchesCompiledSourceAndRuns()
+    {
+        AssertCompiledExample(Path.Combine("docs", "chat.md"), "ChatExample.cs");
+
+        // The sample requires an integer. A JSON string is a different type,
+        // even when its contents look like a number (RFC 8259).
+        // https://www.rfc-editor.org/rfc/rfc8259.txt
+        using var client = new ScriptedChatClient("openai",
+        [
+            new(new ChatMessage(ChatRole.Assistant, """{"units":"7"}""")),
+            new(new ChatMessage(ChatRole.Assistant, """{"units":7}""")),
+        ]);
+        var result = await ChatExample.ReadAsync(client, TestContext.Current.CancellationToken);
+        Assert.True(result.Success);
+        Assert.Equal(new StockCount(7), result.Value);
+        Assert.Equal(2, result.Attempts.Count);
+        Assert.Equal("/units", Assert.Single(result.Attempts[0].Errors).InstanceLocation);
     }
 
     private static void AssertCompiledExample(string document, string example)

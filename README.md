@@ -30,3 +30,5 @@ public static class StockExample
 See [validation and known limitations](docs/validation.md) for the supported keywords, DataAnnotations mappings, and test fixture sources. A [Portuguese README](README.pt-BR.md) is also available.
 
 Use [`MoldeStream<T>`](docs/streaming.md) to read typed previews from text deltas, track completed JSON paths, and detect when a response can no longer satisfy its schema.
+
+Use [Molde.Extensions.AI](docs/chat.md) for typed chat responses, streaming previews, bounded repairs, and function parameter schemas. The [`molde` CLI](docs/cli.md) exports schemas, explains provider transformations, and checks JSON Schema files.

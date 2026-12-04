@@ -53,7 +53,14 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 
 - `chatClient.GetResponseAsync<T>(...)` / `GetStreamingResponseAsync<T>` style helpers that select the dialect from the provider, attach the schema via `ChatResponseFormat.ForJsonSchema`, validate, and run an optional repair loop: on validation failure send the errors back as a follow-up message, bounded attempts, all attempts returned in a result object with usage summed.
 - Tool/function parameter schemas for `AIFunction` produced with the same dialect rules.
-- Tested with a fake `IChatClient` and with the official `OpenAI` / `Anthropic` SDK clients against an in-process fake HTTP server (no network, no keys), asserting the exact request body each SDK sends.
+- Tested with a fake `IChatClient` and the official `OpenAI` and `Anthropic` SDK clients against an in-process loopback HTTP server with synthetic credentials. The tests assert the full request body each SDK sends.
+
+### Milestone 4 contract
+
+- Typed helpers require `JsonTypeInfo<T>` so they can coexist with the Microsoft.Extensions.AI extensions and use the same serializer contract for schema generation and deserialization. The dialect comes from an explicit override or client metadata, with Generic as the fallback.
+- Repairs are opt-in. Each corrective request uses the original conversation and a bounded follow-up derived from the previous errors. Feedback omits raw model text and unknown member names because they can carry instructions into the next request. Refusals and other incomplete provider finishes end the exchange. Usage is summed from the attempts.
+- Streaming uses the core parser for provisional CLR snapshots. It starts a fresh stream after a repair and reads through the end of an invalid response to collect usage. Both helpers apply schema checks, deserialization, and DataAnnotations before returning a successful result.
+- Function parameters are compiled from the existing `AIFunction` declaration so its schema reflects the SDK's binding choices. The invokable wrapper validates and decodes wire arguments before forwarding them. See [structured chat and repair](docs/chat.md).
 
 ## Source generator
 
@@ -62,6 +69,8 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 ## CLI
 
 `molde schema <assembly> <type> --dialect openai-strict [--explain]` prints the schema and the transform log; `molde lint <schema.json> --dialect gemini` lists violations. Exit codes documented.
+
+- The CLI keeps standard output valid schema JSON by sending the explanation to standard error. Lint reports required provider rewrites and fails when it finds any. See the [CLI reference](docs/cli.md).
 
 ## Quality bar
 

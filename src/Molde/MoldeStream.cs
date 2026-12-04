@@ -95,7 +95,7 @@ public sealed class MoldeStream<T>
     private static Partial<T> Snapshot(StreamParser parser, T? value, bool hasValue, bool isFinal, ValidationError? error = null) =>
         new(value, hasValue, isFinal, parser.Completed, parser.Diagnostics, error);
 
-    private static JsonTypeInfo<T> CreatePreviewTypeInfo(JsonTypeInfo<T> typeInfo)
+    internal static JsonTypeInfo<T> CreatePreviewTypeInfo(JsonTypeInfo<T> typeInfo)
     {
         if (typeInfo.OriginatingResolver is null || typeInfo.Options.TypeInfoResolver is not { } resolver)
         {

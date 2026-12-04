@@ -1,5 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Molde.Cli</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>molde</ToolCommandName>
+    <PackageId>Molde.Cli</PackageId>
+    <Description>Print and lint Molde provider schemas.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Molde.Tests" />
     <ProjectReference Include="../Molde/Molde.csproj" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

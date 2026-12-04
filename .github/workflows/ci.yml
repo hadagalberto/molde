@@ -25,5 +25,5 @@ jobs:
           dotnet-quality: ga
       - run: dotnet build -warnaserror -c Release
       - run: dotnet format --verify-no-changes --no-restore
-      - run: dotnet test -c Release --no-build --timeout 5m --minimum-expected-tests 1 --coverlet --coverlet-threshold 90 --coverlet-threshold-type line --coverlet-include '[Molde]*'
+      - run: dotnet test -c Release --no-build --timeout 5m --minimum-expected-tests 1 --coverlet --coverlet-threshold 90 --coverlet-threshold-type line --coverlet-include '[Molde*]*'
       - run: dotnet pack -c Release --no-build -o artifacts/packages

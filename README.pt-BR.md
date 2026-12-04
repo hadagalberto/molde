@@ -30,3 +30,5 @@ public static class StockExample
 Consulte a [documentação de validação](docs/validation.md) para conhecer as palavras-chave aceitas, o mapeamento de DataAnnotations e as limitações.
 
 Use [`MoldeStream<T>`](docs/streaming.md) para ler valores parciais tipados, acompanhar os caminhos JSON concluídos e detectar quando a resposta já não pode atender ao esquema.
+
+Use [Molde.Extensions.AI](docs/chat.md) para obter respostas tipadas, acompanhar valores parciais, limitar tentativas de correção e adaptar esquemas de parâmetros de funções. A [CLI `molde`](docs/cli.md) exporta esquemas, explica as transformações e verifica arquivos JSON Schema.
