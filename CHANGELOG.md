@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Review fixes (2026-12)
+
+- Fixed provider dialect compilation of `[JsonPolymorphic]` types. The discriminator's `required` list beside the union is now distributed into each branch instead of failing for every provider dialect.
+
 ### Milestone 5
 
 - Added the incremental `[MoldeSchema]` generator with embedded JSON Schema, XML descriptions, and typed streaming backed by source-generated System.Text.Json metadata.

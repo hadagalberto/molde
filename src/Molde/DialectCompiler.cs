@@ -132,7 +132,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
     }
 
-    private JsonObject Build(string path, string wirePath, int depth)
+    private JsonObject Build(string path, string wirePath, int depth, IReadOnlyList<string>? inherited = null)
     {
         if (depth > MaxWireSchemaDepth || ++_expandedNodes > MaxExpandedNodes)
         {
@@ -153,7 +153,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
         try
         {
-            return BuildObject(node, path, wirePath, depth);
+            return BuildObject(node, path, wirePath, depth, inherited ?? []);
         }
         finally
         {
@@ -161,11 +161,15 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
     }
 
-    private JsonObject BuildObject(JsonElement node, string path, string wirePath, int depth)
+    private JsonObject BuildObject(JsonElement node, string path, string wirePath, int depth, IReadOnlyList<string> inherited)
     {
         if (node.TryGetProperty("$ref", out JsonElement reference))
         {
-            return BuildReference(node, reference, path, wirePath, depth);
+            if (inherited.Count != 0 && !_inline)
+            {
+                throw Unsupported(path, "A union branch reference cannot carry the required properties of its union.");
+            }
+            return BuildReference(node, reference, path, wirePath, depth, inherited);
         }
         if (node.TryGetProperty("anyOf", out _) && node.TryGetProperty("oneOf", out _))
         {
@@ -175,6 +179,10 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         var result = new JsonObject();
         bool hasChoice = node.TryGetProperty("anyOf", out _) || node.TryGetProperty("oneOf", out _);
         node.TryGetProperty("type", out JsonElement type);
+        // A union's sibling `required` applies to the same instance as each branch.
+        // Distributing it into the branches preserves the accepted instances.
+        IReadOnlyList<string> required = Union(RequiredList(node), inherited);
+        IReadOnlyList<string> branchRequired = hasChoice ? required : [];
         foreach (JsonProperty keyword in node.EnumerateObject())
         {
             string location = JsonPointer.Append(path, keyword.Name);
@@ -186,6 +194,11 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             }
             if (hasChoice && keyword.Name is not ("anyOf" or "oneOf" or "$defs") && !DialectRules.IsAnnotation(keyword.Name))
             {
+                if (keyword.Name == "required" && !node.TryGetProperty("properties", out _))
+                {
+                    Record(location, "distribute-required", keyword.Value, null);
+                    continue;
+                }
                 if (keyword.Name is "properties" or "items" or "required")
                 {
                     throw Unsupported(location, "A union with sibling properties, items or required needs explicit branches.");
@@ -202,10 +215,10 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
                     }
                     break;
                 case "properties":
-                    result.Add("properties", BuildProperties(node, keyword.Value, location, wireLocation, depth));
+                    result.Add("properties", BuildProperties(keyword.Value, required, location, wireLocation, depth));
                     break;
                 case "anyOf" or "oneOf":
-                    JsonArray branches = BuildArray(keyword.Value, location, JsonPointer.Append(wirePath, "anyOf"), depth);
+                    JsonArray branches = BuildArray(keyword.Value, location, JsonPointer.Append(wirePath, "anyOf"), depth, branchRequired);
                     result.Add("anyOf", branches);
                     if (keyword.Name == "oneOf")
                     {
@@ -246,17 +259,51 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             }
             Record(JsonPointer.Append(path, "items"), "replace-closed-tuple-items", items, null);
         }
-        NormalizeShape(result, node, path, hasChoice);
+        NormalizeShape(result, node, path, hasChoice, hasChoice ? [] : required, distribute: !hasChoice && inherited.Count != 0);
         return result;
     }
 
-    private JsonObject BuildReference(JsonElement node, JsonElement reference, string path, string wirePath, int depth)
+    // Writes the inherited names into an object branch. `required` ignores other
+    // instance types, so a branch that cannot accept an object needs no change.
+    private void DistributeRequired(JsonObject result, JsonElement node, string path, IReadOnlyList<string> required)
+    {
+        if (!HasType(result["type"], "object"))
+        {
+            if (result["type"] is null && (Values(result["enum"]).Any(value => value is JsonObject) || result["const"] is JsonObject || result.ContainsKey("allOf")))
+            {
+                throw Unsupported(path, "An untyped union branch cannot carry the required properties of its union.");
+            }
+            return;
+        }
+        if (_openAi)
+        {
+            return; // Every declared property is already required.
+        }
+        JsonElement? before = node.TryGetProperty("required", out JsonElement original) ? original : null;
+        if (before is null || before.Value.GetArrayLength() != required.Count)
+        {
+            result["required"] = new JsonArray([.. required.Select(name => JsonValue.Create(name))]);
+            Record(JsonPointer.Append(path, "required"), "distribute-required", before, result["required"]);
+        }
+    }
+
+    private static JsonArray Values(JsonNode? array) => array as JsonArray ?? [];
+
+    private static IReadOnlyList<string> Union(IReadOnlyList<string> local, IReadOnlyList<string> inherited) =>
+        inherited.Count == 0 ? local : [.. local.Concat(inherited).Distinct(StringComparer.Ordinal)];
+
+    private static List<string> RequiredList(JsonElement node) => node.TryGetProperty("required", out JsonElement required)
+        ? [.. required.EnumerateArray().Select(item => item.GetString()!)]
+        : [];
+
+    private JsonObject BuildReference(JsonElement node, JsonElement reference, string path, string wirePath, int depth,
+        IReadOnlyList<string> inherited)
     {
         string location = JsonPointer.Append(path, "$ref");
         string target = source.ReferenceTarget(location);
         if (_inline)
         {
-            JsonObject expanded = Build(target, wirePath, depth);
+            JsonObject expanded = Build(target, wirePath, depth, inherited);
             Record(location, "inline-reference", reference, expanded);
             foreach (JsonProperty annotation in node.EnumerateObject().Where(property => property.Name is "description" or "title"))
             {
@@ -345,10 +392,9 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
     }
 
-    private JsonObject BuildProperties(JsonElement parent, JsonElement properties, string path, string wirePath, int depth)
+    private JsonObject BuildProperties(JsonElement properties, IReadOnlyList<string> required, string path, string wirePath, int depth)
     {
         var result = new JsonObject();
-        var required = Required(parent);
         foreach (JsonProperty property in properties.EnumerateObject())
         {
             string child = JsonPointer.Append(path, property.Name);
@@ -410,17 +456,18 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         return schema;
     }
 
-    private JsonArray BuildArray(JsonElement array, string path, string wirePath, int depth)
+    private JsonArray BuildArray(JsonElement array, string path, string wirePath, int depth, IReadOnlyList<string>? inherited = null)
     {
         var result = new JsonArray();
         for (int index = 0; index < array.GetArrayLength(); index++)
         {
-            result.Add((JsonNode)Build(JsonPointer.Append(path, index), JsonPointer.Append(wirePath, index), depth + 2));
+            result.Add((JsonNode)Build(JsonPointer.Append(path, index), JsonPointer.Append(wirePath, index), depth + 2, inherited));
         }
         return result;
     }
 
-    private void NormalizeShape(JsonObject result, JsonElement node, string path, bool hasChoice)
+    private void NormalizeShape(JsonObject result, JsonElement node, string path, bool hasChoice, IReadOnlyList<string> required,
+        bool distribute)
     {
         if (result["allOf"] is JsonArray intersections)
         {
@@ -438,7 +485,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
         if (objectType)
         {
-            NormalizeProperties(result, node, path);
+            NormalizeProperties(result, node, path, required);
         }
         if (arrayType && !result.ContainsKey("items") && !result.ContainsKey("prefixItems"))
         {
@@ -447,6 +494,11 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         if (type is null && !hasChoice && !result.ContainsKey("allOf") && !result.ContainsKey("enum") && !result.ContainsKey("const"))
         {
             throw Unsupported(path, "The provider requires a type, a literal, or a supported union.");
+        }
+
+        if (distribute)
+        {
+            DistributeRequired(result, node, path, required);
         }
 
         if (_openApi)
@@ -482,10 +534,10 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         Record(location, "normalize-openai-type", before, result["type"]);
     }
 
-    private void NormalizeProperties(JsonObject result, JsonElement node, string path)
+    private void NormalizeProperties(JsonObject result, JsonElement node, string path, IReadOnlyList<string> required)
     {
         var properties = result["properties"] as JsonObject;
-        if (Required(node).Any(name => properties?.ContainsKey(name) != true))
+        if (required.Any(name => properties?.ContainsKey(name) != true))
         {
             throw Unsupported(JsonPointer.Append(path, "required"), "Required property names must be declared in properties.");
         }
@@ -500,9 +552,9 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             JsonElement? previous = node.TryGetProperty("required", out JsonElement original) ? original : null;
             if (previous is null || previous.Value.GetArrayLength() != properties.Count)
             {
-                var required = new JsonArray([.. properties.Select(property => JsonValue.Create(property.Key))]);
-                result["required"] = required;
-                Record(JsonPointer.Append(path, "required"), "require-all-properties", previous, required, SchemaSemanticImpact.WireShape);
+                var all = new JsonArray([.. properties.Select(property => JsonValue.Create(property.Key))]);
+                result["required"] = all;
+                Record(JsonPointer.Append(path, "required"), "require-all-properties", previous, all, SchemaSemanticImpact.WireShape);
             }
         }
         if ((_openAi || _anthropic) && result["additionalProperties"]?.GetValue<bool>() != false)
