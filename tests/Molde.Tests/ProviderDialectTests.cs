@@ -8,6 +8,42 @@ namespace Molde.Tests;
 
 public sealed class ProviderDialectTests
 {
+    [Fact]
+    public void OpenAiPromotesADeclaredRootReferenceAndStillChecksItsTarget()
+    {
+        // Draft 2020-12 applies the target schema to the same root instance.
+        // The strict provider requires a closed object with all properties required.
+        // https://json-schema.org/draft/2020-12/json-schema-core#name-direct-references-with-ref
+        // https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas
+        var compiled = SchemaCompiler.Compile("""
+            {"$schema":"https://json-schema.org/draft/2020-12/schema","$ref":"#/$defs/stock","$defs":{
+              "stock":{"type":"object","properties":{"units":{"type":"integer"}},"required":["units"]}}}
+            """, SchemaDialect.OpenAIStrict);
+        AssertSchema("""{"type":"object","properties":{"units":{"type":"integer"}},"required":["units"],"additionalProperties":false}""", compiled);
+        var declaration = Assert.Single(compiled.Transforms, change => change.Path == "/$schema");
+        Assert.Equal("drop-keyword", declaration.Rule);
+        Assert.Equal("https://json-schema.org/draft/2020-12/schema", declaration.Before?.GetString());
+        Assert.Null(declaration.After);
+        Assert.Empty(compiled.Validate("""{"units":2}"""));
+        Assert.Equal("/units", Assert.Single(compiled.Validate("""{"units":"2"}""")).InstanceLocation);
+    }
+
+    [Theory]
+    [InlineData(SchemaDialect.Gemini, "string")]
+    [InlineData(SchemaDialect.GeminiResponseSchema, "STRING")]
+    public void GeminiAppliesConstAlongsideEnumDuringPostValidation(SchemaDialect dialect, string type)
+    {
+        // Both assertions apply to the same instance under draft 2020-12. The
+        // provider schema has one enum slot, so retain the enum and check const locally.
+        // https://json-schema.org/draft/2020-12/json-schema-validation#name-const
+        var compiled = SchemaCompiler.Compile("""{"type":"string","enum":["A7","B8"],"const":"A7"}""", dialect);
+        AssertSchema($$"""{"type":"{{type}}","enum":["A7","B8"]}""", compiled);
+        var constant = Assert.Single(compiled.Transforms, change => change.Path == "/const");
+        Assert.Equal(SchemaSemanticImpact.PostValidation, constant.SemanticImpact);
+        Assert.Empty(compiled.Validate("\"A7\""));
+        Assert.Equal("/const", Assert.Single(compiled.Validate("\"B8\"")).KeywordLocation);
+    }
+
     // OpenAI math tutor, checked 2026-12-04:
     // https://developers.openai.com/api/docs/guides/structured-outputs#examples
     [Fact]

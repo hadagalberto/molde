@@ -3,9 +3,13 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
 
 jobs:
   verify:
@@ -16,13 +20,17 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
           dotnet-quality: ga
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.*.props', '**/*.csproj') }}
       - run: dotnet build -warnaserror -c Release
       - run: dotnet format --verify-no-changes --no-restore
       - run: dotnet test -c Release --no-build --timeout 5m --minimum-expected-tests 1 --coverlet --coverlet-threshold 90 --coverlet-threshold-type line --coverlet-threshold-stat minimum --coverlet-include '[Molde*]*'
@@ -31,13 +39,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
           dotnet-quality: ga
+      - uses: actions/cache@v6
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-aot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.*.props', '**/*.csproj') }}
       - run: dotnet publish tests/Molde.AotSmoke -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o artifacts/aot
       - name: Run the Native AOT smoke test
         run: timeout 30s artifacts/aot/Molde.AotSmoke >/dev/null 2>&1

@@ -1,6 +1,6 @@
 # Molde
 
-Molde exports JSON Schema draft 2020-12 from .NET 10 serialization contracts and validates JSON before deserialization. It uses the same naming, required member and converter settings as System.Text.Json. For structured output, it can compile that schema for OpenAI, Anthropic, Gemini, or Ollama and validate constraints the provider cannot express. [Provider dialects](docs/dialects.md)
+Molde exports JSON Schema draft 2020-12 from .NET 10 serialization contracts and validates JSON before deserialization. It uses the schema metadata that System.Text.Json exposes for naming, required members and converters. For structured output, it can compile that schema for OpenAI, Anthropic, Gemini, or Ollama and validate constraints the provider cannot express. [Provider dialects](docs/dialects.md)
 
 ## Generate a schema and validate JSON
 
@@ -17,7 +17,11 @@ public static class StockExample
 {
     public static IReadOnlyList<ValidationError> Validate(string json)
     {
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            RespectRequiredConstructorParameters = true,
+        };
         var schema = SchemaExporter.Export(typeof(Stock), options);
         var validator = SchemaValidator.Parse(schema.ToJsonString());
         return validator.Validate(json);
@@ -62,4 +66,4 @@ public static class GeneratorExample
 }
 ```
 
-See [known limitations](docs/limitations.md), [benchmarks](docs/benchmarks.md), and the [changelog](CHANGELOG.md).
+See [known limitations](docs/limitations.md), [benchmarks](docs/benchmarks.md), the [changelog](CHANGELOG.md), and the [contributor guide](CONTRIBUTING.md).

@@ -1,6 +1,6 @@
 # Benchmarks
 
-Set `MOLDE_RUN_BENCHMARKS=1` and run `dotnet run --project benchmarks/Molde.Benchmarks -c Release` from the repository root. The benchmark project uses BenchmarkDotNet 0.15.8 for timing and allocation measurements. The in-process toolchain uses a two-minute timeout per benchmark. Reports are written under `artifacts/benchmarks`. [BenchmarkDotNet package](https://www.nuget.org/packages/BenchmarkDotNet/0.15.8)
+From the repository root, set the opt-in environment variable with `$env:MOLDE_RUN_BENCHMARKS = '1'` in PowerShell or `export MOLDE_RUN_BENCHMARKS=1` in a POSIX shell. Run `dotnet run --project benchmarks/Molde.Benchmarks -c Release`. The benchmark project uses BenchmarkDotNet 0.15.8 for timing and allocation measurements. The in-process toolchain uses a two-minute timeout per benchmark. Reports are written under `artifacts/benchmarks`. [BenchmarkDotNet package](https://www.nuget.org/packages/BenchmarkDotNet/0.15.8)
 
 ## Sample run
 
