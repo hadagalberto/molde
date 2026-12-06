@@ -214,7 +214,12 @@ public sealed class SchemaExporterTests
     {
         var options = new JsonSerializerOptions();
         options.Converters.Add(new ConstantConverter());
-        Check(SchemaExporter.Export(typeof(Stock), options), "123", true);
+        var schema = SchemaExporter.Export(typeof(Stock), options);
+        Check(schema, "123", true);
+        // Molde's reference-root contract (SPEC.md) requires a non-null payload
+        // even when the serializer cannot describe the custom converter.
+        // https://json-schema.org/draft/2020-12/json-schema-core#section-10.2.1.4
+        Check(schema, "null", false);
     }
 
     private static void Check(JsonObject schema, string document, bool expected)

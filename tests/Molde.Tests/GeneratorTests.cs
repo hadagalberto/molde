@@ -201,6 +201,32 @@ public sealed class GeneratorTests
     }
 
     [Fact]
+    public void GeneratedTimeSpanUsesTheSerializerConstantFormat()
+    {
+        // The .NET 10 TimeSpan converter writes the invariant 'c' format
+        // and exports a pattern for that shape, independently of JSON Schema's ISO duration.
+        // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/TimeSpanConverter.cs
+        const string source = """
+            using System;
+            using System.Text.Json.Serialization;
+            using Molde;
+            [JsonSerializable(typeof(Model))]
+            public partial class Context : JsonSerializerContext;
+            [MoldeSchema(typeof(Context))]
+            public partial record Model(TimeSpan Elapsed);
+            """;
+        var result = Assert.Single(Run(source).Driver.GetRunResult().Results);
+        string schema = GetLiteral(Assert.Single(result.GeneratedSources).SyntaxTree);
+        var elapsed = JsonElement.Parse(schema).GetProperty("properties").GetProperty("Elapsed");
+        Assert.False(elapsed.TryGetProperty("format", out _));
+        var validator = SchemaValidator.Parse(schema);
+        Assert.Empty(validator.Validate("""{"Elapsed":"-1.02:03:04.5000000"}"""));
+        Assert.Empty(validator.Validate("""{"Elapsed":"00:00:00"}"""));
+        Assert.NotEmpty(validator.Validate("""{"Elapsed":"PT1H"}"""));
+        Assert.NotEmpty(validator.Validate("""{"Elapsed":"01:00:00\n"}"""));
+    }
+
+    [Fact]
     public void NonSerializerContextProducesTheContractDiagnostic()
     {
         var result = Assert.Single(Run("""

@@ -5,9 +5,11 @@ namespace Molde;
 internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<string>? nullSentinels = null)
 {
     private const int MaxEvaluationDepth = 256;
+    private const int MaxEvaluationVisits = 100_000;
     private readonly HashSet<(string Schema, string Instance)> _active = [];
     private readonly List<ValidationError> _errors = [];
     private readonly List<string> _omittedProperties = [];
+    private int _visits;
 
     public IReadOnlyList<string> OmittedProperties => _omittedProperties;
 
@@ -19,6 +21,10 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
 
     private void Evaluate(JsonElement instance, string location, string schemaPath)
     {
+        if (++_visits > MaxEvaluationVisits)
+        {
+            throw new InvalidOperationException($"Schema evaluation work limit of {MaxEvaluationVisits} visits exceeded at '{schemaPath}'.");
+        }
         JsonElement schema = document[schemaPath];
         if (schema.ValueKind == JsonValueKind.False)
         {
@@ -243,21 +249,25 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
         bool checkItems = schema.TryGetProperty("items", out _);
         bool checkContains = schema.TryGetProperty("contains", out _);
         int contained = 0;
-        for (int index = 0; index < count; index++)
+        if (prefixCount != 0 || checkItems || checkContains)
         {
-            JsonElement item = instance[index];
-            string itemLocation = JsonPointer.Append(location, index);
-            if (index < prefixCount)
+            int index = 0;
+            foreach (JsonElement item in instance.EnumerateArray())
             {
-                Evaluate(item, itemLocation, JsonPointer.Append(JsonPointer.Append(path, "prefixItems"), index));
-            }
-            else if (checkItems)
-            {
-                Evaluate(item, itemLocation, JsonPointer.Append(path, "items"));
-            }
-            if (checkContains && Satisfies(item, itemLocation, JsonPointer.Append(path, "contains")))
-            {
-                contained++;
+                string itemLocation = JsonPointer.Append(location, index);
+                if (index < prefixCount)
+                {
+                    Evaluate(item, itemLocation, JsonPointer.Append(JsonPointer.Append(path, "prefixItems"), index));
+                }
+                else if (checkItems)
+                {
+                    Evaluate(item, itemLocation, JsonPointer.Append(path, "items"));
+                }
+                if (checkContains && Satisfies(item, itemLocation, JsonPointer.Append(path, "contains")))
+                {
+                    contained++;
+                }
+                index++;
             }
         }
 
@@ -273,17 +283,16 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
 
     private void CheckUnique(JsonElement instance, string location, string path)
     {
-        for (int index = 1; index < instance.GetArrayLength(); index++)
+        var seen = new HashSet<JsonElement>(InstanceComparer.Instance);
+        int index = 0;
+        foreach (JsonElement item in instance.EnumerateArray())
         {
-            JsonElement current = instance[index];
-            for (int previous = 0; previous < index; previous++)
+            if (!seen.Add(item))
             {
-                if (Equal(current, instance[previous]))
-                {
-                    Check(false, JsonPointer.Append(location, index), path, "uniqueItems", "Item duplicates an earlier array item.");
-                    return;
-                }
+                Check(false, JsonPointer.Append(location, index), path, "uniqueItems", "Item duplicates an earlier array item.");
+                return;
             }
+            index++;
         }
     }
 
@@ -395,6 +404,46 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
                     right.TryGetProperty(property.Name, out JsonElement value) && Equal(property.Value, value));
             default:
                 return JsonElement.DeepEquals(left, right);
+        }
+    }
+
+    private sealed class InstanceComparer : IEqualityComparer<JsonElement>
+    {
+        public static InstanceComparer Instance { get; } = new();
+
+        public bool Equals(JsonElement x, JsonElement y) => Equal(x, y);
+
+        public int GetHashCode(JsonElement element)
+        {
+            var hash = new HashCode();
+            hash.Add(element.ValueKind);
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Number:
+                    hash.Add(JsonDecimal.Parse(element));
+                    break;
+                case JsonValueKind.String:
+                    hash.Add(element.GetString(), StringComparer.Ordinal);
+                    break;
+                case JsonValueKind.Array:
+                    foreach (JsonElement item in element.EnumerateArray())
+                    {
+                        hash.Add(GetHashCode(item));
+                    }
+                    break;
+                case JsonValueKind.Object:
+                    // Object equality ignores member order. The sum is order
+                    // independent, and each entry mixes the name with its value.
+                    int members = 0;
+                    foreach (JsonProperty property in element.EnumerateObject())
+                    {
+                        members = unchecked(members + HashCode.Combine(property.Name, GetHashCode(property.Value)));
+                    }
+                    hash.Add(element.GetPropertyCount());
+                    hash.Add(members);
+                    break;
+            }
+            return hash.ToHashCode();
         }
     }
 }

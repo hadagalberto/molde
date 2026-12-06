@@ -91,7 +91,11 @@ internal sealed class ContractSchema
             "System.DateTime" or "System.DateTimeOffset" => Formatted("date-time"),
             "System.DateOnly" => Formatted("date"),
             "System.TimeOnly" => Formatted("time"),
-            "System.TimeSpan" => Formatted("duration"),
+            "System.TimeSpan" => new()
+            {
+                ["type"] = "string",
+                ["pattern"] = @"^-?(?:[0-9]+\.)?[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?(?![\s\S])",
+            },
             "System.Guid" => Formatted("uuid"),
             "System.Uri" => Formatted("uri"),
             _ => null,

@@ -86,6 +86,12 @@ public static class SchemaExporter
         {
             WithoutNullType(result);
         }
+        else if (!typeInfo.Type.IsValueType && result.All(property => DialectRules.IsAnnotation(property.Key)))
+        {
+            // An opaque converter or System.Object can have no exported type
+            // assertion. Keep its remaining shapes open while rejecting null.
+            result["not"] = new JsonObject { ["type"] = "null" };
+        }
         result.Insert(0, "$schema", SchemaDocument.Dialect);
         return result;
     }

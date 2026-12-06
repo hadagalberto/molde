@@ -591,7 +591,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             var visited = new HashSet<string>(StringComparer.Ordinal);
             foreach (string subschema in subschemas)
             {
-                open |= CollectNames(subschema, names, visited);
+                open |= CollectNames(subschema, names, visited, depth: 0);
             }
             if (keyword.Name == "dependentRequired")
             {
@@ -610,12 +610,16 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
     }
 
-    private bool CollectNames(string path, HashSet<string> names, HashSet<string> visited)
+    private bool CollectNames(string path, HashSet<string> names, HashSet<string> visited, int depth)
     {
         JsonElement schema = source[path];
         if (!visited.Add(path) || schema.ValueKind != JsonValueKind.Object)
         {
             return false;
+        }
+        if (depth >= MaxInlineDepth)
+        {
+            throw Unsupported(path, $"Reference traversal exceeds {MaxInlineDepth} levels while checking closed-object properties.");
         }
         bool open = schema.TryGetProperty("patternProperties", out _) ||
             schema.TryGetProperty("additionalProperties", out JsonElement additional) && additional.ValueKind != JsonValueKind.False;
@@ -630,21 +634,21 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             switch (keyword.Name)
             {
                 case "$ref":
-                    open |= CollectNames(source.ReferenceTarget(location), names, visited);
+                    open |= CollectNames(source.ReferenceTarget(location), names, visited, depth + 1);
                     break;
                 case "allOf" or "anyOf" or "oneOf":
                     foreach (int index in Indexes(keyword.Value))
                     {
-                        open |= CollectNames(JsonPointer.Append(location, index), names, visited);
+                        open |= CollectNames(JsonPointer.Append(location, index), names, visited, depth + 1);
                     }
                     break;
                 case "if" or "then" or "else":
-                    open |= CollectNames(location, names, visited);
+                    open |= CollectNames(location, names, visited, depth + 1);
                     break;
                 case "dependentSchemas":
                     foreach (JsonProperty dependency in keyword.Value.EnumerateObject())
                     {
-                        open |= CollectNames(JsonPointer.Append(location, dependency.Name), names, visited);
+                        open |= CollectNames(JsonPointer.Append(location, dependency.Name), names, visited, depth + 1);
                     }
                     break;
                 case "dependentRequired":

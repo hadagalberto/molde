@@ -106,11 +106,44 @@ public sealed class CliTests
         string missing = Path.Combine(AppContext.BaseDirectory, $"{Guid.NewGuid():N}.dll");
         Assert.Equal(3, Run("schema", missing, "Stock", "--dialect", "generic").Code);
         Assert.Equal(3, Run("schema", typeof(Stock).Assembly.Location, "Unknown.Type", "--dialect", "generic").Code);
+        // Assembly.GetType throws for an empty name. The CLI must still report its
+        // documented type-loading exit code.
+        // https://learn.microsoft.com/dotnet/api/system.reflection.assembly.gettype
+        Assert.Equal(3, Run("schema", typeof(Stock).Assembly.Location, "", "--dialect", "generic").Code);
         Assert.Equal(3, Run("lint", missing, "--dialect", "gemini").Code);
         Assert.Equal(3, Run("lint", "", "--dialect", "gemini").Code);
         Assert.Equal(3, Run("schema", "", "Stock", "--dialect", "generic").Code);
         Assert.Equal(3, Run("schema", Path.ChangeExtension(typeof(Stock).Assembly.Location, ".deps.json"),
             "NotAnAssembly", "--dialect", "generic").Code);
+    }
+
+    [Fact]
+    public void LintRejectsInvalidTextEncodingAndPreservesBomDetection()
+    {
+        // RFC 8259 section 8.1 requires UTF-8 for interoperable JSON and allows a
+        // reader to ignore a BOM. The CLI also accepts UTF-16 and UTF-32 local files.
+        // https://www.rfc-editor.org/rfc/rfc8259#section-8.1
+        string path = Path.Combine(AppContext.BaseDirectory, $"{Guid.NewGuid():N}.json");
+        try
+        {
+            const string schema = """{"description":"🚀","type":"string"}""";
+            foreach (var encoding in new System.Text.Encoding[] {
+                new System.Text.UTF8Encoding(true), System.Text.Encoding.Unicode, System.Text.Encoding.BigEndianUnicode,
+                System.Text.Encoding.UTF32, new System.Text.UTF32Encoding(true, true) })
+            {
+                File.WriteAllText(path, schema, encoding);
+                Assert.Equal(0, Run("lint", path, "--dialect", "generic").Code);
+            }
+            File.WriteAllBytes(path, [.. "{\"description\":\""u8, 0xFF, .. "\"}"u8]);
+            var (code, output, error) = Run("lint", path, "--dialect", "generic");
+            Assert.Equal(1, code);
+            Assert.Empty(output);
+            Assert.Contains("Invalid JSON", error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -177,6 +210,7 @@ public sealed class CliTests
         var start = new ProcessStartInfo
         {
             FileName = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+            CreateNoWindow = true,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

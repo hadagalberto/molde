@@ -13,6 +13,8 @@ molde lint "$schema" --dialect gemini
 
 `lint` reads a source schema in Molde's [draft 2020-12 subset](validation.md). It reports each transformation the requested dialect needs, including metadata changes, with its JSON Pointer and semantic impact on standard error. It also reports compiler rejections.
 
+Schema files may use UTF-8, or UTF-16 and UTF-32 with a byte-order mark. `lint` reports malformed text encoding as invalid JSON with exit code 1.
+
 The dialect names are `generic`, `openai-strict`, `anthropic`, `anthropic-tool`, `gemini`, `gemini-response-schema` and `ollama`. `--help` prints the commands and dialect names.
 
 | Exit code | Meaning |

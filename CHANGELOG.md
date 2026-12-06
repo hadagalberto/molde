@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Independent audit (2026-12)
+
+- Reject malformed Unicode in schemas, responses and CLI input files. Return the documented CLI exit code for an invalid CLR type name.
+- Bound validation work across shared references and deduplicate shared streaming rules. Use structural hashing for `uniqueItems` while preserving exact decimal and object equality.
+- Enforce non-null roots for opaque reference contracts, run DataAnnotations on converter-backed CLR values, and generate the System.Text.Json `TimeSpan` string shape.
+- Add manual CI dispatch and NuGet caching across the existing platform matrix. See the [audit](docs/AUDIT-CODEX-2026-12.md).
+
 ### Review fixes (2026-12)
 
 - Fixed provider dialect compilation of `[JsonPolymorphic]` types. The discriminator's `required` list beside the union is now distributed into each branch instead of failing for every provider dialect.

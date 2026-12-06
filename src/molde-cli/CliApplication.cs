@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -16,6 +17,14 @@ internal static class CliApplication
         """;
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    private static readonly Encoding[] SchemaEncodings =
+    [
+        new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true),
+        new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+        new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+        new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+        new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+    ];
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
@@ -63,7 +72,16 @@ internal static class CliApplication
         }
         try
         {
-            var contract = context.LoadFromAssemblyPath(path).GetType(type);
+            Type? contract;
+            try
+            {
+                contract = context.LoadFromAssemblyPath(path).GetType(type);
+            }
+            catch (ArgumentException failure)
+            {
+                error.WriteLine($"Unable to resolve the type. {failure.Message}");
+                return 3;
+            }
             if (contract is null)
             {
                 error.WriteLine($"Type '{type}' was not found in '{assembly}'.");
@@ -97,7 +115,12 @@ internal static class CliApplication
         string json;
         try
         {
-            json = File.ReadAllText(input);
+            json = ReadSchema(input);
+        }
+        catch (DecoderFallbackException)
+        {
+            error.WriteLine("Invalid JSON. The schema file contains an invalid Unicode sequence.");
+            return 1;
         }
         catch (ArgumentException failure)
         {
@@ -119,6 +142,27 @@ internal static class CliApplication
             WriteSchemaError(error, failure);
             return 1;
         }
+    }
+
+    private static string ReadSchema(string path)
+    {
+        using var file = File.OpenRead(path);
+        Span<byte> header = stackalloc byte[4];
+        int count = file.ReadAtLeast(header, header.Length, false);
+        Encoding encoding = SchemaEncodings[0];
+        int preambleLength = 0;
+        foreach (Encoding candidate in SchemaEncodings)
+        {
+            if (header[..count].StartsWith(candidate.Preamble))
+            {
+                encoding = candidate;
+                preambleLength = candidate.Preamble.Length;
+                break;
+            }
+        }
+        file.Position = preambleLength;
+        using var reader = new StreamReader(file, encoding, detectEncodingFromByteOrderMarks: false);
+        return reader.ReadToEnd();
     }
 
     private static void WriteSchemaError(TextWriter error, Exception failure) =>

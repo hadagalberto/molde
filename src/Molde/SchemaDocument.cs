@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -43,7 +44,48 @@ internal sealed class SchemaDocument
         }
     }
 
-    public static JsonElement ParseJson(string json) => JsonElement.Parse(json, JsonOptions);
+    public static JsonElement ParseJson(string json)
+    {
+        try
+        {
+            JsonElement result = JsonElement.Parse(json, JsonOptions);
+            // Raw UTF-16 is checked during transcoding, but escaped string
+            // values are decoded lazily. Check them even in unconstrained data.
+            if (json.Contains("\\u", StringComparison.Ordinal))
+            {
+                CheckStringValues(result);
+            }
+            return result;
+        }
+        catch (Exception error) when (error is InvalidOperationException ||
+            error is ArgumentException { InnerException: EncoderFallbackException })
+        {
+            throw new JsonException("JSON text contains an invalid Unicode sequence.", error);
+        }
+    }
+
+    private static void CheckStringValues(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                _ = element.GetString();
+                break;
+            case JsonValueKind.Object:
+                foreach (JsonProperty property in element.EnumerateObject())
+                {
+                    // Duplicate-name detection already decodes names.
+                    CheckStringValues(property.Value);
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    CheckStringValues(item);
+                }
+                break;
+        }
+    }
 
     private void Index(JsonElement schema, string path)
     {

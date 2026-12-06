@@ -245,6 +245,55 @@ public sealed class ChatIntegrationTests
     }
 
     [Fact]
+    public async Task ConverterBackedObjectsStillRunPostDeserializationValidation()
+    {
+        // Validator.TryValidateObject runs the CLR property's RequiredAttribute
+        // regardless of how a custom converter builds the object.
+        // https://learn.microsoft.com/dotnet/api/system.componentmodel.dataannotations.validator.tryvalidateobject
+        using var client = new ScriptedChatClient(null, [Response("\"\""), Response("\"A7\"")]);
+        var result = await client.GetResponseAsync(Prompt, Contract<ConvertedSlot>(), options: new() { MaxRepairAttempts = 1 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.Success);
+        Assert.Equal("A7", result.Value?.Label);
+        Assert.Equal(2, result.Attempts.Count);
+        Assert.Equal(nameof(ConvertedSlot.Label), Assert.Single(result.Attempts[0].Errors).MemberPath);
+    }
+
+    [Theory]
+    [InlineData("\"2026-12-06T00:00:00+14:00\"", true)]
+    [InlineData("\"2026-12-06T00:00:00+14:01\"", false)]
+    public async Task TypedValidationEnforcesTheDateTimeOffsetBoundary(string json, bool success)
+    {
+        // DateTimeOffset allows offsets from -14:00 through +14:00.
+        // https://learn.microsoft.com/dotnet/api/system.datetimeoffset.-ctor
+        using var client = new ScriptedChatClient(null, [Response(json)]);
+        var result = await client.GetResponseAsync(Prompt, Contract<DateTimeOffset>(),
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(success, result.Success);
+        if (success)
+        {
+            Assert.Equal(new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc), result.Value.UtcDateTime);
+            Assert.Equal(TimeSpan.FromHours(14), result.Value.Offset);
+        }
+        else
+        {
+            Assert.Single(result.Attempts[0].Errors);
+        }
+    }
+
+    [JsonConverter(typeof(ConvertedSlotConverter))]
+    public sealed record ConvertedSlot([property: Required] string Label);
+
+    public sealed class ConvertedSlotConverter : JsonConverter<ConvertedSlot>
+    {
+        public override ConvertedSlot Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new(reader.GetString()!);
+
+        public override void Write(Utf8JsonWriter writer, ConvertedSlot value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Label);
+    }
+
+    [Fact]
     public async Task MultipleMessagesCannotBeCombinedIntoOneSuccessfulPayload()
     {
         using var client = new ScriptedChatClient(null,
