@@ -416,6 +416,42 @@ public sealed class StreamingTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reader.MoveNextAsync());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task CancellationDuringDeserializationDoesNotYieldSnapshot(int cancelOnRead)
+    {
+        // A serializer callback requests cancellation before the preview or final
+        // value can be published. The preceding preview is valid for the final case.
+        using var cancellation = new CancellationTokenSource();
+        int reads = 0;
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(ChatIntegrationTests.Slot))
+            {
+                info.OnDeserialized = _ =>
+                {
+                    if (++reads == cancelOnRead)
+                    {
+                        cancellation.Cancel();
+                    }
+                };
+            }
+        });
+        var contract = (JsonTypeInfo<ChatIntegrationTests.Slot>)new JsonSerializerOptions { TypeInfoResolver = resolver }
+            .GetTypeInfo(typeof(ChatIntegrationTests.Slot));
+        var stream = new MoldeStream<ChatIntegrationTests.Slot>(contract);
+        await using var reader = stream.ReadAsync(Deltas("""{"Label":"A7"}"""), cancellation.Token)
+            .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        if (cancelOnRead == 2)
+        {
+            Assert.True(await reader.MoveNextAsync());
+            Assert.Equal("A7", reader.Current.Value!.Label);
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reader.MoveNextAsync());
+    }
+
     [Fact]
     public void TokenizerOperationsGrowLinearlyForSingleCharacterDeltas()
     {

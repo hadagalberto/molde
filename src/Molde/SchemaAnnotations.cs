@@ -22,8 +22,12 @@ internal static class SchemaAnnotations
         RegularExpressionAttribute? pattern = AttributeFrom<RegularExpressionAttribute>(property);
         EmailAddressAttribute? email = AttributeFrom<EmailAddressAttribute>(property);
         UrlAttribute? url = AttributeFrom<UrlAttribute>(property);
+        // The built-in char converter exports length bounds. Custom converters
+        // can choose a different JSON representation without these bounds.
+        bool builtInChar = (context.TypeInfo.Type == typeof(char) || context.TypeInfo.Type == typeof(char?)) &&
+            node is JsonObject { } shape && shape["minLength"] is not null && shape["maxLength"] is not null;
         if (description is null && range is null && length is null && min is null &&
-            max is null && pattern is null && email is null && url is null)
+            max is null && pattern is null && email is null && url is null && !builtInChar)
         {
             return node;
         }
@@ -42,9 +46,13 @@ internal static class SchemaAnnotations
         {
             ApplyLength(context.TypeInfo, schema, length, min, max);
         }
+        if (builtInChar)
+        {
+            schema["pattern"] = SchemaPattern.CharPattern;
+        }
         if (pattern is not null)
         {
-            schema["pattern"] = SchemaPattern.FromRegularExpression(pattern.Pattern);
+            SchemaPattern.ApplyRegularExpression(schema, pattern.Pattern);
         }
         if (email is not null || url is not null)
         {

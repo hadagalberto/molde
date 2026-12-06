@@ -8,6 +8,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
 {
     internal const string WrapperProperty = "value";
     private const int MaxExpandedNodes = 20_000;
+    private const int MaxSnapshotLength = 16 * 1024 * 1024;
     private const int MaxWireSchemaDepth = 60;
     private const int MaxInlineDepth = 256;
     private static readonly JsonElement Null = JsonElement.Parse("null");
@@ -24,6 +25,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
     private string _root = "";
     private bool _wrapped;
     private int _expandedNodes;
+    private int _remainingSnapshotLength = MaxSnapshotLength;
 
     public CompiledSchema Compile()
     {
@@ -754,7 +756,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         Record(path, "drop-keyword", value, null, DialectRules.IsAnnotation(keyword) ? SchemaSemanticImpact.None : SchemaSemanticImpact.PostValidation);
 
     private void Record(string path, string rule, JsonElement? before, JsonNode? after, SchemaSemanticImpact impact = SchemaSemanticImpact.None) =>
-        _transforms.Add(new SchemaTransform(path, rule, before, after is null ? null : Snapshot(after), impact));
+        _transforms.Add(new SchemaTransform(path, rule, before, after is null ? null : Snapshot(after, path), impact));
 
     private NotSupportedException Unsupported(string path, string reason) => DialectRules.Unsupported(dialect, path, reason);
 
@@ -783,5 +785,14 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
 
     private static JsonNode? Copy(JsonElement value) => JsonNode.Parse(value.GetRawText());
 
-    private static JsonElement Snapshot(JsonNode node) => SchemaDocument.ParseJson(node.ToJsonString());
+    private JsonElement Snapshot(JsonNode node, string path = "")
+    {
+        string json = node.ToJsonString();
+        if (json.Length > _remainingSnapshotLength)
+        {
+            throw Unsupported(path, $"Provider schema snapshots exceed {MaxSnapshotLength} UTF-16 code units in total.");
+        }
+        _remainingSnapshotLength -= json.Length;
+        return SchemaDocument.ParseJson(json);
+    }
 }

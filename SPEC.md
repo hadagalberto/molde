@@ -26,7 +26,7 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 
 - `SchemaExporter` exports the Generic dialect. Schemas with references put the exporter graph under `$defs/root` and rebase its JSON Pointers. The exported root of a reference type is non-null (decision changed in the 2026-12 review): the .NET exporter marks every reference-type root nullable because it cannot read the annotation of a type argument, which forced an OpenAI `value` envelope around every class and let a `null` response succeed for a non-nullable `T`. Microsoft.Extensions.AI's own exporter also emits a non-null object root. When the root is referenced, it is copied to the top level without null so nested nullable uses keep their contract. `Nullable<T>` roots keep null. Keeping the graph intact preserves the serializer's distinct contracts for properties and polymorphic branches.
 - `SchemaValidator` accepts draft 2020-12 boolean schemas and the structural keyword subset listed in [validation](docs/validation.md). References resolve within a single document by JSON Pointer. Resource identifiers, anchors, and keywords that depend on evaluated-location annotations are rejected during schema loading. This keeps resolution independent of any external schema registry.
-- Schemas and instances must contain well-formed Unicode in both raw text and JSON escapes. The validator caps schema applications at 100,000 per evaluation because shallow shared references can otherwise repeat work and diagnostics geometrically. Individual pattern matches and active evaluation depth retain their own limits.
+- Schemas and instances must contain well-formed Unicode in both raw text and JSON escapes. The validator budgets 100,000 operations per evaluation across schema applications, object member scans, dependency checks and property-pattern attempts. Streaming early property-pattern checks have a separate 100,000-attempt budget. The correctness and security pass expanded the accounting because object keywords can repeat work and diagnostics without applying a subschema. Individual pattern matches and active evaluation depth retain their own limits.
 - `format` follows draft 2020-12 annotation semantics. `EmailAddress` and `Url` therefore provide format metadata in the generic schema. CLR member-path mapping and post-deserialization DataAnnotations validation belong to the typed validation stage.
 - The solution scaffolds the integration, generator and CLI projects. The milestone ships the core library and exercises the source-generated System.Text.Json metadata overload. The Molde generator, provider dialects, CLI commands and their AOT smoke tests belong to later milestones.
 
@@ -34,7 +34,7 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 
 - `SchemaCompiler.Compile` adapts the supported generic schema subset. `SchemaExporter.ExportForDialect` composes the existing exporter with that compiler and accepts a CLR type or `JsonTypeInfo`. A compiled schema keeps the original assertions, the provider schema and a transform log. Keeping both schemas allows post-validation to enforce whole-schema semantics such as dependency rules and union exclusivity after a provider rewrite.
 - OpenAI checks its generated wire contract before decoding an object envelope or omission sentinels. A property that already accepts null preserves it as data. Anthropic uses one strict grammar profile with an object-root variant for tool input. Gemini exposes the JSON Schema and OpenAPI profiles independently because their accepted keyword values and reference support differ.
-- Provider limits, reference handling and known limitations are specified in [provider dialects](docs/dialects.md). Live API requests, typed CLR validation, streaming, repair, SDK integration and CLI commands are outside this milestone.
+- Provider limits, reference handling and known limitations are specified in [provider dialects](docs/dialects.md). Provider compilation budgets 16,777,216 UTF-16 code units across serialized snapshots because inlined references can repeatedly copy large annotations into the transform log. Live API requests, typed CLR validation, streaming, repair, SDK integration and CLI commands are outside this milestone.
 
 ## Streaming partial objects
 
@@ -78,6 +78,7 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 `molde schema <assembly> <type> --dialect openai-strict [--explain]` prints the schema and the transform log; `molde lint <schema.json> --dialect gemini` lists violations. Exit codes documented.
 
 - The CLI keeps standard output valid schema JSON by sending the explanation to standard error. Lint reports required provider rewrites and fails when it finds any. See the [CLI reference](docs/cli.md).
+- Lint rejects schema files beyond 16,777,216 decoded UTF-16 code units with exit code 1 so the CLI cannot read arbitrarily large schema files into memory. Plain-text diagnostics escape control characters to keep input-derived text from controlling the terminal or adding diagnostic lines.
 
 ## Quality bar
 

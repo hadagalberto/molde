@@ -44,3 +44,35 @@ The review compared the current implementation with [SPEC.md](../SPEC.md), the d
 - Closed-object checks are conservative and do not establish schema satisfiability. Provider-specific grammar budgets, Anthropic request-wide aggregation, OpenAI fine-tuned keyword availability and live model acceptance remain outside local validation. [Provider limits](dialects.md)
 - The CLI assumes that loaded assemblies and their dependencies are trusted. Its schema input is read in full. [CLI](cli.md)
 - The hosted platform matrix and Linux Native AOT verification remain pending in GitHub Actions.
+
+## Correctness and security pass
+
+The review covered generic validation, streaming and framing, provider compilation, chat and tool binding, source generation, the CLI, fixture tooling and benchmarks. `dotnet package list --vulnerable --include-transitive` reported no advisories from NuGet for the solution or the separate benchmark project. The tests use local fixtures, fake clients and in-process SDK endpoints.
+
+The Windows Release build passed with warnings treated as errors. All 1,565 tests passed with zero skips. Line coverage ranged from 96.88% to 97.46% across the four instrumented assemblies. Format verification, the managed smoke run, the benchmark build and local packaging passed.
+
+| ID | Severity | Location | Description | Fix | Test |
+| --- | --- | --- | --- | --- | --- |
+| B01 | High | `SchemaEvaluation.EvaluateObject`, `StreamSchema.Property` | Unsuccessful property-pattern matches consumed regex work without spending the evaluation budget. Streaming could repeat this work before the root closed. | Charge each attempt in final validation and in the early streaming pass. | `NonmatchingPropertyPatternsConsumeEvaluationWork` |
+| B02 | Medium | `SchemaEvaluation.EvaluateObject`, `CheckRequired` | Required and dependent member checks repeatedly scanned wide objects and could accumulate diagnostics outside the schema application budget. | Index member names for membership checks, index declared properties when loading a schema, and charge object scans and dependency checks. | `RepeatedRequiredChecksConsumeEvaluationWork` |
+| B03 | High | `DialectCompiler.Snapshot` | Inlining references could retain repeated copies of a large annotation in the transform log while staying below the schema node limit. | Bound the cumulative serialized size of provider snapshots and report a compilation rejection when it is exceeded. | `InlineProviderReferencesBoundRetainedSnapshots` |
+| B04 | High | `MoldeFunctionExtensions.DialectFunction.ToJson` | Malformed Unicode could be replaced during serialization, so validation could accept a representation different from the argument passed to the tool. Malformed escapes could also surface as a decoder exception. | Validate direct argument names, strings, characters and JSON elements before serialization. Use strict JSON parsing for the serialized arguments. | `AFunctionRejectsMalformedUnicodeBeforeInvocation` |
+| B05 | Medium | `MoldeStream.ReadAsync`, `MoldeChatClientExtensions` | Cancellation requested during deserialization could still produce a preview or final result. | Observe cancellation after materialization and before delivering the value. | `CancellationDuringDeserializationDoesNotYieldSnapshot`, `CancellationDuringDeserializationPreventsReturningAResponse` |
+| B06 | Medium | `SchemaAnnotations.Apply`, `ContractSchema.Scalar` | A supplementary Unicode scalar satisfied the exported `char` length constraints but required two code units, which System.Text.Json rejects. | Constrain built-in `char` and `char?` string values to a single BMP scalar. | `ExportedCharSchemasAgreeWithSystemTextJson` |
+| B07 | Medium | `ContractSchema.CheckSerializerAttributes` | A subclass of `JsonConverterAttribute` could select a custom wire representation while the generator silently emitted a default CLR shape. | Detect converter attributes through their inheritance chain and report the existing unsupported-contract diagnostic. | `UnsupportedContractsReportAnErrorWithoutEmittingCode` with `SyntheticConverterAttribute` |
+| B08 | Medium | `CliApplication.WriteSchemaError` | An escaped control character in an untrusted schema name reached the terminal as a literal control character. | Escape control characters in plain-text diagnostics. | `LintEscapesControlsInSchemaDiagnostics` |
+| B09 | Medium | `CliApplication.ReadSchema` | Lint buffered the entire decoded file before parsing it, with no size ceiling. | Read through a bounded buffer and reject input past 16,777,216 decoded UTF-16 code units using exit code 1. | `LintEnforcesTheDecodedSchemaFileSizeLimit` |
+
+`ExactDecimalAssertionsAgreeWithScaledIntegerArithmetic` adds a fixed-seed comparison of exact decimal ordering and divisibility with a common-scale integer oracle. The character tests use the System.Text.Json converter as their independent oracle. [Draft 2020-12 numeric validation](https://json-schema.org/draft/2020-12/json-schema-validation#name-multipleof), [System.Text.Json character converter](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/CharConverter.cs)
+
+### Suspected issues
+
+- Live provider grammars may enforce tighter limits or interpret retained patterns differently from the documented profiles. Local schemas and SDK request serialization were checked. Live model behavior remains unverified. [Provider dialects](dialects.md)
+- The generator's incremental reuse after edits within a registered serializer context remains unverified beyond the existing unrelated-edit test.
+
+### Known limitations
+
+- Input sizes and the cost of individual regex matches, literal comparisons and arbitrary-precision operations still affect validation cost. Streaming buffers the response, and many tiny deltas can make preview materialization quadratic. The provider snapshot limit is checked after each individual serialization. [Validation](validation.md), [Streaming](streaming.md), [Provider dialects](dialects.md)
+- Tool validation sees the arguments supplied by the SDK. An SDK or a custom converter can normalize data before Molde sees its representation. For arbitrary CLR argument objects, the serializer determines the representation of nested values. Tool authorization remains an application responsibility. [Chat](chat.md)
+- The CLI loads trusted application assemblies into its own process. Lint's file size limit bounds decoded text. It does not establish a general process time limit. [CLI](cli.md)
+- Ubuntu, macOS and Linux Native AOT execution remain to be verified by the hosted GitHub Actions jobs.

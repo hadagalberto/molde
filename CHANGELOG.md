@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Correctness and security pass
+
+- Count object member checks and unsuccessful property-pattern attempts toward validation work limits. Bound provider snapshot expansion and CLI lint input. Escape control characters in CLI diagnostics.
+- Reject malformed Unicode in direct tool arguments before invocation. Observe cancellation before delivering previews or final values after deserialization.
+- Align runtime and generated `char` schemas with System.Text.Json and report unsupported derived converter attributes during generation.
+
 ### Independent audit (2026-12)
 
 - Reject malformed Unicode in schemas, responses and CLI input files. Return the documented CLI exit code for an invalid CLR type name.

@@ -7,10 +7,13 @@ namespace Molde;
 internal sealed class SchemaDocument
 {
     internal const string Dialect = "https://json-schema.org/draft/2020-12/schema";
-    private static readonly JsonDocumentOptions JsonOptions = new() { AllowDuplicateProperties = false };
+    private const int MaxJsonDepth = 64;
+    private static readonly JsonDocumentOptions JsonOptions = new() { AllowDuplicateProperties = false, MaxDepth = MaxJsonDepth };
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private readonly Dictionary<string, JsonElement> _schemas = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _references = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Regex> _patterns = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _propertyNames = new(StringComparer.Ordinal);
 
     public SchemaDocument(string schema) : this(ParseJson(schema))
     {
@@ -31,6 +34,9 @@ internal sealed class SchemaDocument
     public JsonElement this[string location] => _schemas[location];
 
     public string ReferenceTarget(string location) => _references[location];
+
+    public bool HasProperty(string schemaPath, string name) =>
+        _propertyNames.TryGetValue(schemaPath, out var names) && names.Contains(name);
 
     public bool MatchPattern(string location, string value)
     {
@@ -60,12 +66,61 @@ internal sealed class SchemaDocument
         catch (Exception error) when (error is InvalidOperationException ||
             error is ArgumentException { InnerException: EncoderFallbackException })
         {
-            throw new JsonException("JSON text contains an invalid Unicode sequence.", error);
+            throw InvalidUnicode(error);
         }
     }
 
-    private static void CheckStringValues(JsonElement element)
+    public static JsonElement ParseJson(ReadOnlySpan<byte> json)
     {
+        try
+        {
+            _ = StrictUtf8.GetCharCount(json);
+            JsonElement result = JsonElement.Parse(json, JsonOptions);
+            if (json.IndexOf("\\u"u8) >= 0)
+            {
+                CheckStringValues(result);
+            }
+            return result;
+        }
+        catch (Exception error) when (error is InvalidOperationException or DecoderFallbackException)
+        {
+            throw InvalidUnicode(error);
+        }
+    }
+
+    public static void CheckUtf16(ReadOnlySpan<char> text)
+    {
+        try
+        {
+            _ = StrictUtf8.GetByteCount(text);
+        }
+        catch (EncoderFallbackException error)
+        {
+            throw InvalidUnicode(error);
+        }
+    }
+
+    public static void CheckElementUnicode(JsonElement element)
+    {
+        try
+        {
+            CheckStringValues(element, checkNames: true);
+        }
+        catch (InvalidOperationException error) when (error is not ObjectDisposedException)
+        {
+            throw InvalidUnicode(error);
+        }
+    }
+
+    private static JsonException InvalidUnicode(Exception error) =>
+        new("JSON text contains an invalid Unicode sequence.", error);
+
+    private static void CheckStringValues(JsonElement element, bool checkNames = false, int depth = 0)
+    {
+        if (depth > MaxJsonDepth)
+        {
+            throw new JsonException($"The maximum JSON depth of {MaxJsonDepth} was exceeded.");
+        }
         switch (element.ValueKind)
         {
             case JsonValueKind.String:
@@ -74,14 +129,18 @@ internal sealed class SchemaDocument
             case JsonValueKind.Object:
                 foreach (JsonProperty property in element.EnumerateObject())
                 {
-                    // Duplicate-name detection already decodes names.
-                    CheckStringValues(property.Value);
+                    // Our parser already decoded names during duplicate detection.
+                    if (checkNames)
+                    {
+                        _ = property.Name;
+                    }
+                    CheckStringValues(property.Value, checkNames, depth + 1);
                 }
                 break;
             case JsonValueKind.Array:
                 foreach (JsonElement item in element.EnumerateArray())
                 {
-                    CheckStringValues(item);
+                    CheckStringValues(item, checkNames, depth + 1);
                 }
                 break;
         }
@@ -109,12 +168,19 @@ internal sealed class SchemaDocument
         {
             case "$defs" or "properties" or "patternProperties" or "dependentSchemas":
                 RequireKind(value, JsonValueKind.Object, path);
+                HashSet<string>? names = name == "properties" ? new(StringComparer.Ordinal) : null;
+                if (names is not null)
+                {
+                    _propertyNames.Add(path, names);
+                }
                 foreach (JsonProperty property in value.EnumerateObject())
                 {
-                    string childPath = JsonPointer.Append(path, property.Name);
+                    string propertyName = property.Name;
+                    names?.Add(propertyName);
+                    string childPath = JsonPointer.Append(path, propertyName);
                     if (name == "patternProperties")
                     {
-                        AddPattern(childPath, property.Name);
+                        AddPattern(childPath, propertyName);
                     }
                     Index(property.Value, childPath);
                 }

@@ -47,14 +47,18 @@ public sealed class MoldeStream<T>
             }
             if (parser.Version != priorVersion)
             {
-                yield return Preview(parser);
+                var preview = Preview(parser);
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return preview;
             }
             cancellationToken.ThrowIfCancellationRequested();
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         parser.Finish();
-        yield return Final(parser);
+        var result = Final(parser);
+        cancellationToken.ThrowIfCancellationRequested();
+        yield return result;
     }
 
     private Partial<T> Preview(StreamParser parser)

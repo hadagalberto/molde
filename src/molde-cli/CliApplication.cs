@@ -8,6 +8,7 @@ namespace Molde.Cli;
 
 internal static class CliApplication
 {
+    private const int MaxSchemaFileLength = 16 * 1024 * 1024;
     private const string Usage = """
         Usage
           molde schema <assembly> <type> --dialect <dialect> [--explain]
@@ -51,7 +52,7 @@ internal static class CliApplication
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or BadImageFormatException or TypeLoadException
             or ReflectionTypeLoadException)
         {
-            error.WriteLine($"Unable to read the input. {failure.Message}");
+            WriteDiagnostic(error, $"Unable to read the input. {failure.Message}");
             return 3;
         }
     }
@@ -67,7 +68,7 @@ internal static class CliApplication
         }
         catch (Exception failure) when (failure is ArgumentException or InvalidOperationException)
         {
-            error.WriteLine($"Unable to load the assembly. {failure.Message}");
+            WriteDiagnostic(error, $"Unable to load the assembly. {failure.Message}");
             return 3;
         }
         try
@@ -79,12 +80,12 @@ internal static class CliApplication
             }
             catch (ArgumentException failure)
             {
-                error.WriteLine($"Unable to resolve the type. {failure.Message}");
+                WriteDiagnostic(error, $"Unable to resolve the type. {failure.Message}");
                 return 3;
             }
             if (contract is null)
             {
-                error.WriteLine($"Type '{type}' was not found in '{assembly}'.");
+                WriteDiagnostic(error, $"Type '{type}' was not found in '{assembly}'.");
                 return 3;
             }
 
@@ -122,9 +123,14 @@ internal static class CliApplication
             error.WriteLine("Invalid JSON. The schema file contains an invalid Unicode sequence.");
             return 1;
         }
+        catch (JsonException failure)
+        {
+            WriteSchemaError(error, failure);
+            return 1;
+        }
         catch (ArgumentException failure)
         {
-            error.WriteLine($"Unable to read the schema. {failure.Message}");
+            WriteDiagnostic(error, $"Unable to read the schema. {failure.Message}");
             return 3;
         }
         try
@@ -162,11 +168,37 @@ internal static class CliApplication
         }
         file.Position = preambleLength;
         using var reader = new StreamReader(file, encoding, detectEncodingFromByteOrderMarks: false);
-        return reader.ReadToEnd();
+        var text = new StringBuilder();
+        Span<char> buffer = stackalloc char[1024];
+        while ((count = reader.Read(buffer)) != 0)
+        {
+            if (count > MaxSchemaFileLength - text.Length)
+            {
+                throw new JsonException($"The schema file exceeds the limit of {MaxSchemaFileLength} UTF-16 code units.");
+            }
+            text.Append(buffer[..count]);
+        }
+        return text.ToString();
     }
 
     private static void WriteSchemaError(TextWriter error, Exception failure) =>
-        error.WriteLine(failure is JsonException ? $"Invalid JSON. {failure.Message}" : failure.Message);
+        WriteDiagnostic(error, failure is JsonException ? $"Invalid JSON. {failure.Message}" : failure.Message);
+
+    private static void WriteDiagnostic(TextWriter error, string message)
+    {
+        int start = 0;
+        for (int index = 0; index < message.Length; index++)
+        {
+            char character = message[index];
+            if (char.IsControl(character))
+            {
+                error.Write(message.AsSpan(start, index - start));
+                error.Write(FormattableString.Invariant($"\\u{(int)character:X4}"));
+                start = index + 1;
+            }
+        }
+        error.WriteLine(message.AsSpan(start));
+    }
 
     private static JsonArray Explain(IReadOnlyList<SchemaTransform> transforms)
     {

@@ -22,6 +22,7 @@ public static class MoldeChatClientExtensions
             var response = await client.GetResponseAsync(session.Messages, session.RequestOptions(), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             var validation = ValidateText(session, response);
+            cancellationToken.ThrowIfCancellationRequested();
             if (!session.Record(response, validation))
             {
                 return session.Result(validation.Value);
@@ -60,6 +61,7 @@ public static class MoldeChatClientExtensions
                 if (parser.Error is null && parser.Version != version)
                 {
                     var preview = Preview(parser, session.Schema, previewInfo);
+                    cancellationToken.ThrowIfCancellationRequested();
                     yield return new(session.AttemptNumber, preview, null);
                 }
             }
@@ -70,6 +72,7 @@ public static class MoldeChatClientExtensions
             var validation = ChatSession<T>.CheckResponse(response) ?? (parser.Error is { } error
                 ? session.Failure(error, wire: true, parser.Payload)
                 : session.Validate(parser.Payload));
+            cancellationToken.ThrowIfCancellationRequested();
             int attemptNumber = session.AttemptNumber;
             if (!session.Record(response, validation, parser.Diagnostics))
             {

@@ -8,6 +8,7 @@ namespace Molde;
 internal sealed class StreamSchema(SchemaDocument document)
 {
     private readonly Dictionary<string, Rule[]> _rules = new(StringComparer.Ordinal);
+    private readonly SchemaWorkBudget _patternWork = new();
 
     public Rule[] Root => RulesAt("");
 
@@ -23,17 +24,20 @@ internal sealed class StreamSchema(SchemaDocument document)
                 continue;
             }
 
-            bool matched = schema.TryGetProperty("properties", out JsonElement properties) && properties.TryGetProperty(name, out _);
+            string properties = rule.Keyword("properties");
+            bool matched = document.HasProperty(properties, name);
             if (matched)
             {
-                children.Add(RulesAt(JsonPointer.Append(rule.Keyword("properties"), name)));
+                children.Add(RulesAt(JsonPointer.Append(properties, name)));
             }
 
             if (schema.TryGetProperty("patternProperties", out JsonElement patterns))
             {
+                string patternPath = rule.Keyword("patternProperties");
                 foreach (JsonProperty pattern in patterns.EnumerateObject())
                 {
-                    string location = JsonPointer.Append(rule.Keyword("patternProperties"), pattern.Name);
+                    string location = JsonPointer.Append(patternPath, pattern.Name);
+                    _patternWork.Consume(location);
                     if (document.MatchPattern(location, name))
                     {
                         children.Add(RulesAt(location));

@@ -443,6 +443,55 @@ public sealed class ChatIntegrationTests
         Assert.Equal(1, client.DisposedStreams);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public async Task CancellationDuringDeserializationPreventsReturningAResponse(bool streaming, int cancelOnRead)
+    {
+        // Cancellation is deterministic here: System.Text.Json calls the hook
+        // after binding the response in the same operation.
+        // https://learn.microsoft.com/dotnet/api/system.text.json.serialization.metadata.jsontypeinfo.ondeserialized
+        const string json = """{"Label":"A7"}""";
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int reads = 0;
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(Slot))
+            {
+                info.OnDeserialized = _ =>
+                {
+                    if (++reads == cancelOnRead)
+                    {
+                        cancellation.Cancel();
+                    }
+                };
+            }
+        });
+        var metadata = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        var contract = (JsonTypeInfo<Slot>)metadata.GetTypeInfo(typeof(Slot));
+        using var client = new ScriptedChatClient(null, [Response(json)], [[Update(json)]]);
+        if (streaming)
+        {
+            await using var reader = client.GetStreamingResponseAsync(Prompt, contract,
+                cancellationToken: TestContext.Current.CancellationToken).GetAsyncEnumerator(cancellation.Token);
+            if (cancelOnRead == 2)
+            {
+                Assert.True(await reader.MoveNextAsync());
+                Assert.Equal("A7", reader.Current.Snapshot!.Value!.Label);
+            }
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reader.MoveNextAsync());
+            Assert.Equal(1, client.DisposedStreams);
+        }
+        else
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetResponseAsync(Prompt, contract,
+                cancellationToken: cancellation.Token));
+        }
+        Assert.Single(client.Requests);
+    }
+
     [Fact]
     public async Task AFunctionKeepsItsBindingAndRejectsInvalidWireArgumentsBeforeInvocation()
     {
@@ -504,6 +553,37 @@ public sealed class ChatIntegrationTests
         var arguments = new AIFunctionArguments { ["slot"] = JsonElement.Parse("""{"label":"A7","label":"B8"}""") };
         await Assert.ThrowsAsync<JsonException>(async () => await function.InvokeAsync(arguments, TestContext.Current.CancellationToken));
         Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("escaped value")]
+    [InlineData("UTF-8 value")]
+    [InlineData("CLR string")]
+    [InlineData("CLR char")]
+    [InlineData("CLR name")]
+    public async Task AFunctionRejectsMalformedUnicodeBeforeInvocation(string encoding)
+    {
+        // RFC 8259 section 8.2 identifies unpaired surrogates as incompatible
+        // with interoperable JSON. A Unicode scalar such as U+1F680 is valid.
+        // https://www.rfc-editor.org/rfc/rfc8259#section-8.2
+        int calls = 0;
+        AIFunction function = AIFunctionFactory.Create((JsonElement item) => { calls++; return item.ValueKind.ToString(); }, "inspect")
+            .WithMoldeSchema(SchemaDialect.Generic);
+        var valid = new AIFunctionArguments { ["item"] = JsonElement.Parse("""{"note":"\uD83D\uDE80"}""") };
+        object? result = await function.InvokeAsync(valid, TestContext.Current.CancellationToken);
+        Assert.Equal("Object", Assert.IsType<JsonElement>(result).GetString());
+
+        string loneSurrogate = new((char)0xD800, 1);
+        AIFunctionArguments invalid = encoding switch
+        {
+            "escaped value" => new() { ["item"] = JsonElement.Parse("""{"unused":["\uD800"]}""") },
+            "UTF-8 value" => new() { ["item"] = JsonElement.Parse((ReadOnlySpan<byte>)[(byte)'"', 0xFF, (byte)'"']) },
+            "CLR string" => new() { ["item"] = loneSurrogate },
+            "CLR char" => new() { ["item"] = loneSurrogate[0] },
+            _ => new() { ["item"] = 0, [loneSurrogate] = 0 },
+        };
+        await Assert.ThrowsAsync<JsonException>(async () => await function.InvokeAsync(invalid, TestContext.Current.CancellationToken));
+        Assert.Equal(1, calls);
     }
 
     // Nullable<T> keeps an explicit null alternative at the root; reference-type roots are non-null.

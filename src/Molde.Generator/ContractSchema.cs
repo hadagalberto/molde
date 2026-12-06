@@ -83,7 +83,7 @@ internal sealed class ContractSchema
             SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64 => Shape("integer"),
         SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal => Shape("number"),
         SpecialType.System_String => Shape("string"),
-        SpecialType.System_Char => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 1 },
+        SpecialType.System_Char => new() { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 1, ["pattern"] = SchemaPattern.CharPattern },
         _ => ContractSymbols.Name(type) switch
         {
             "System.Half" => Shape("number"),
@@ -368,11 +368,13 @@ internal sealed class ContractSchema
     {
         foreach (var attribute in symbol.GetAttributes())
         {
-            string? name = attribute.AttributeClass?.ToDisplayString();
-            if (name is ContractSymbols.Json + "ConverterAttribute" or ContractSymbols.Json + "ExtensionDataAttribute" or
-                ContractSymbols.Json + "NumberHandlingAttribute" or ContractSymbols.Json + "ObjectCreationHandlingAttribute")
+            for (var type = attribute.AttributeClass; type is not null; type = type.BaseType)
             {
-                throw ContractSymbols.Unsupported(symbol, $"Unsupported serializer attribute [{attribute.AttributeClass!.Name}].");
+                if (type.ToDisplayString() is ContractSymbols.Json + "ConverterAttribute" or ContractSymbols.Json + "ExtensionDataAttribute" or
+                    ContractSymbols.Json + "NumberHandlingAttribute" or ContractSymbols.Json + "ObjectCreationHandlingAttribute")
+                {
+                    throw ContractSymbols.Unsupported(symbol, $"Unsupported serializer attribute [{attribute.AttributeClass!.Name}].");
+                }
             }
         }
     }

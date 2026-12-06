@@ -47,7 +47,7 @@ The library depends on `Microsoft.Extensions.AI.Abstractions` for the chat and f
 
 ## Tools
 
-`CompileParameterSchema` adapts the parameter schema from an existing `AIFunction`. `WithMoldeSchema` returns an invokable function suitable for `ChatOptions.Tools`. It validates arguments, decodes OpenAI omission sentinels, and forwards valid arguments to the original binding. Anthropic uses its strict tool input dialect here. The OpenAI adapter also reads the request-level strict flag for tools without their own override.
+`CompileParameterSchema` adapts the parameter schema from an existing `AIFunction`. `WithMoldeSchema` returns an invokable function suitable for `ChatOptions.Tools`. It validates arguments, decodes OpenAI omission sentinels, and forwards valid arguments to the original binding. It reports malformed Unicode in argument names, direct string and character arguments, and JSON elements as a `JsonException`. Anthropic uses its strict tool input dialect here. The OpenAI adapter also reads the request-level strict flag for tools without their own override.
 
 ## Known limitations
 

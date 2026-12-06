@@ -147,6 +147,61 @@ public sealed class CliTests
     }
 
     [Fact]
+    public void LintEscapesControlsInSchemaDiagnostics()
+    {
+        // RFC 8259 section 7 permits escaped control characters in names. The
+        // CLI must keep them escaped when describing an unknown keyword.
+        // https://www.rfc-editor.org/rfc/rfc8259#section-7
+        string path = Path.Combine(AppContext.BaseDirectory, $"{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """{"unknown\u001B\n\u009B":true}""");
+            var (code, output, error) = Run("lint", path, "--dialect", "generic");
+            Assert.Equal(1, code);
+            Assert.Empty(output);
+            Assert.Contains(@"unknown\u001B\u000A\u009B", error, StringComparison.Ordinal);
+            Assert.DoesNotContain(error.TrimEnd('\r', '\n'), char.IsControl);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void LintEnforcesTheDecodedSchemaFileSizeLimit()
+    {
+        // RFC 8259 section 2 permits trailing spaces. Both documents are valid
+        // JSON, so the extra code unit is the only reason to reject the second.
+        // https://www.rfc-editor.org/rfc/rfc8259#section-2
+        const int limit = 16 * 1024 * 1024;
+        string path = Path.Combine(AppContext.BaseDirectory, $"{Guid.NewGuid():N}.json");
+        try
+        {
+            using (var file = File.Create(path))
+            {
+                file.Write("true"u8);
+                byte[] spaces = new byte[4096];
+                spaces.AsSpan().Fill((byte)' ');
+                for (int remaining = limit - 4; remaining > 0; remaining -= spaces.Length)
+                {
+                    file.Write(spaces.AsSpan(0, Math.Min(remaining, spaces.Length)));
+                }
+            }
+            Assert.Equal(0, Run("lint", path, "--dialect", "generic").Code);
+            File.AppendAllText(path, " ");
+            var (code, output, error) = Run("lint", path, "--dialect", "generic");
+            Assert.Equal(1, code);
+            Assert.Empty(output);
+            Assert.Contains("schema file exceeds", error, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void UnsupportedClrContractReturnsOne()
     {
         var (code, output, error) = Run("schema", typeof(Stock).Assembly.Location, typeof(DictionaryStock).FullName!,

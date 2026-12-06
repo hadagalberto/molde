@@ -5,11 +5,10 @@ namespace Molde;
 internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<string>? nullSentinels = null)
 {
     private const int MaxEvaluationDepth = 256;
-    private const int MaxEvaluationVisits = 100_000;
+    private readonly SchemaWorkBudget _work = new();
     private readonly HashSet<(string Schema, string Instance)> _active = [];
     private readonly List<ValidationError> _errors = [];
     private readonly List<string> _omittedProperties = [];
-    private int _visits;
 
     public IReadOnlyList<string> OmittedProperties => _omittedProperties;
 
@@ -21,10 +20,7 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
 
     private void Evaluate(JsonElement instance, string location, string schemaPath)
     {
-        if (++_visits > MaxEvaluationVisits)
-        {
-            throw new InvalidOperationException($"Schema evaluation work limit of {MaxEvaluationVisits} visits exceeded at '{schemaPath}'.");
-        }
+        _work.Consume(schemaPath);
         JsonElement schema = document[schemaPath];
         if (schema.ValueKind == JsonValueKind.False)
         {
@@ -156,49 +152,39 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
     private void EvaluateObject(JsonElement schema, JsonElement instance, string location, string path)
     {
         CheckCount(schema, instance.GetPropertyCount(), location, path, "minProperties", "maxProperties");
-        if (schema.TryGetProperty("required", out JsonElement required))
+        bool checkRequired = schema.TryGetProperty("required", out JsonElement required);
+        bool checkDependentRequired = schema.TryGetProperty("dependentRequired", out JsonElement dependentRequired);
+        bool checkDependentSchemas = schema.TryGetProperty("dependentSchemas", out JsonElement dependentSchemas);
+        if (checkRequired || checkDependentRequired || checkDependentSchemas)
         {
-            CheckRequired(required, instance, location, JsonPointer.Append(path, "required"));
+            CheckObjectDependencies(instance, location, path, required, dependentRequired, dependentSchemas);
         }
-        if (schema.TryGetProperty("dependentRequired", out JsonElement dependentRequired))
-        {
-            foreach (JsonProperty entry in dependentRequired.EnumerateObject())
-            {
-                if (instance.TryGetProperty(entry.Name, out _))
-                {
-                    CheckRequired(entry.Value, instance, location,
-                        JsonPointer.Append(JsonPointer.Append(path, "dependentRequired"), entry.Name));
-                }
-            }
-        }
-        if (schema.TryGetProperty("dependentSchemas", out JsonElement dependentSchemas))
-        {
-            foreach (JsonProperty entry in dependentSchemas.EnumerateObject())
-            {
-                if (instance.TryGetProperty(entry.Name, out _))
-                {
-                    Evaluate(instance, location, JsonPointer.Append(JsonPointer.Append(path, "dependentSchemas"), entry.Name));
-                }
-            }
-        }
-
         bool checkNames = schema.TryGetProperty("propertyNames", out _);
         bool checkAdditional = schema.TryGetProperty("additionalProperties", out _);
-        bool checkProperties = schema.TryGetProperty("properties", out JsonElement properties);
+        bool checkProperties = schema.TryGetProperty("properties", out _);
         bool checkPatterns = schema.TryGetProperty("patternProperties", out JsonElement patterns);
+        if (!checkNames && !checkAdditional && !checkProperties && !checkPatterns)
+        {
+            return;
+        }
+
+        string propertiesPath = JsonPointer.Append(path, "properties");
+        string patternsPath = JsonPointer.Append(path, "patternProperties");
         foreach (JsonProperty property in instance.EnumerateObject())
         {
-            string propertyLocation = JsonPointer.Append(location, property.Name);
+            _work.Consume(path);
+            string name = property.Name;
+            string propertyLocation = JsonPointer.Append(location, name);
             if (checkNames)
             {
-                string name = JsonEncodedText.Encode(property.Name).ToString();
-                Evaluate(JsonElement.Parse($"\"{name}\""), propertyLocation, JsonPointer.Append(path, "propertyNames"));
+                string encoded = JsonEncodedText.Encode(name).ToString();
+                Evaluate(JsonElement.Parse($"\"{encoded}\""), propertyLocation, JsonPointer.Append(path, "propertyNames"));
             }
 
-            bool matched = checkProperties && properties.TryGetProperty(property.Name, out _);
+            bool matched = checkProperties && document.HasProperty(propertiesPath, name);
             if (matched)
             {
-                string propertyPath = JsonPointer.Append(JsonPointer.Append(path, "properties"), property.Name);
+                string propertyPath = JsonPointer.Append(propertiesPath, name);
                 Evaluate(property.Value, propertyLocation, propertyPath);
                 if (property.Value.ValueKind == JsonValueKind.Null && nullSentinels?.Contains(propertyPath) == true)
                 {
@@ -209,8 +195,9 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
             {
                 foreach (JsonProperty pattern in patterns.EnumerateObject())
                 {
-                    string patternPath = JsonPointer.Append(JsonPointer.Append(path, "patternProperties"), pattern.Name);
-                    if (document.MatchPattern(patternPath, property.Name))
+                    string patternPath = JsonPointer.Append(patternsPath, pattern.Name);
+                    _work.Consume(patternPath);
+                    if (document.MatchPattern(patternPath, name))
                     {
                         matched = true;
                         Evaluate(property.Value, propertyLocation, patternPath);
@@ -224,12 +211,52 @@ internal sealed class SchemaEvaluation(SchemaDocument document, IReadOnlySet<str
         }
     }
 
-    private void CheckRequired(JsonElement required, JsonElement instance, string location, string keywordLocation)
+    private void CheckObjectDependencies(JsonElement instance, string location, string path,
+        JsonElement required, JsonElement dependentRequired, JsonElement dependentSchemas)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (JsonProperty property in instance.EnumerateObject())
+        {
+            _work.Consume(path);
+            names.Add(property.Name);
+        }
+        if (required.ValueKind != JsonValueKind.Undefined)
+        {
+            CheckRequired(required, names, location, JsonPointer.Append(path, "required"));
+        }
+        if (dependentRequired.ValueKind != JsonValueKind.Undefined)
+        {
+            string dependencyPath = JsonPointer.Append(path, "dependentRequired");
+            foreach (JsonProperty entry in dependentRequired.EnumerateObject())
+            {
+                _work.Consume(dependencyPath);
+                if (names.Contains(entry.Name))
+                {
+                    CheckRequired(entry.Value, names, location, JsonPointer.Append(dependencyPath, entry.Name));
+                }
+            }
+        }
+        if (dependentSchemas.ValueKind != JsonValueKind.Undefined)
+        {
+            string dependencyPath = JsonPointer.Append(path, "dependentSchemas");
+            foreach (JsonProperty entry in dependentSchemas.EnumerateObject())
+            {
+                _work.Consume(dependencyPath);
+                if (names.Contains(entry.Name))
+                {
+                    Evaluate(instance, location, JsonPointer.Append(dependencyPath, entry.Name));
+                }
+            }
+        }
+    }
+
+    private void CheckRequired(JsonElement required, HashSet<string> names, string location, string keywordLocation)
     {
         foreach (JsonElement item in required.EnumerateArray())
         {
+            _work.Consume(keywordLocation);
             string name = item.GetString()!;
-            if (!instance.TryGetProperty(name, out _))
+            if (!names.Contains(name))
             {
                 _errors.Add(new ValidationError(location, keywordLocation, $"Required property '{name}' is missing."));
             }
