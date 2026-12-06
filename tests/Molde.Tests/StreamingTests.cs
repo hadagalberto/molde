@@ -49,7 +49,7 @@ public sealed class StreamingTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("{\"label\":\"A\"}", StreamingJsonContext.Default.StreamStock));
     }
 
-    [Property(MaxTest = 150)]
+    [Property(MaxTest = 150, Replay = "64103,51377")]
     public void ChunkingPreservesCompletedValuesAndTheirOrder(int seed, string? text, int number)
     {
         string json = ValidDocument(text, number);
@@ -82,7 +82,7 @@ public sealed class StreamingTests
         }
     }
 
-    [Property(MaxTest = 150)]
+    [Property(MaxTest = 150, Replay = "51377,64103")]
     public void EveryPrefixOfAValidDocumentCanStillComplete(string? text, int number)
     {
         // Each generated value is valid by construction: the enum spelling is listed,

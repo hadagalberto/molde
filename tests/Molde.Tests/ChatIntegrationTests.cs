@@ -557,6 +557,7 @@ public sealed class ChatIntegrationTests
 
     [Theory]
     [InlineData("escaped value")]
+    [InlineData("escaped name")]
     [InlineData("UTF-8 value")]
     [InlineData("CLR string")]
     [InlineData("CLR char")]
@@ -577,6 +578,7 @@ public sealed class ChatIntegrationTests
         AIFunctionArguments invalid = encoding switch
         {
             "escaped value" => new() { ["item"] = JsonElement.Parse("""{"unused":["\uD800"]}""") },
+            "escaped name" => new() { ["item"] = JsonElement.Parse("""{"unused":{"\uD800":0}}""") },
             "UTF-8 value" => new() { ["item"] = JsonElement.Parse((ReadOnlySpan<byte>)[(byte)'"', 0xFF, (byte)'"']) },
             "CLR string" => new() { ["item"] = loneSurrogate },
             "CLR char" => new() { ["item"] = loneSurrogate[0] },

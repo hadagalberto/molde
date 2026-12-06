@@ -150,7 +150,7 @@ public sealed class SchemaExporterTests
         Check(SchemaExporter.Export(typeof(Tree)), document, valid);
     }
 
-    [Property(MaxTest = 150)]
+    [Property(MaxTest = 150, Replay = "64103,51377")]
     public void GeneratedRecursiveDocumentsAgreeWithJsonSchemaNet(int depthSeed, int invalidSeed, bool invalid)
     {
         int depth = 1 + Math.Abs(depthSeed % 12);

@@ -241,6 +241,31 @@ public sealed class GeneratorTests
         Assert.Equal(valid, SchemaValidator.Parse(SchemaExporter.Export(metadata).ToJsonString()).Validate(instance).Count == 0);
     }
 
+    [Theory]
+    [InlineData("\"A\"", true, true)]
+    [InlineData("\"\\n\"", true, false)]
+    [InlineData("\"\\uD83D\\uDE80\"", false, false)]
+    public void CharAnnotationAndSerializerConstraintsBothApply(string symbol, bool fitsChar, bool valid)
+    {
+        // The built-in converter requires one UTF-16 code unit. The .NET
+        // regular expression .* does not match a whole newline without Singleline.
+        // https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-options#single-line-mode
+        // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/CharConverter.cs
+        var metadata = GeneratorJsonContext.Default.GeneratedPatternMarker;
+        string instance = $$"""{"symbol":{{symbol}}}""";
+        if (fitsChar)
+        {
+            var value = JsonSerializer.Deserialize(instance, metadata)!;
+            Assert.Equal(valid, new System.ComponentModel.DataAnnotations.RegularExpressionAttribute(".*").IsValid(value.Symbol));
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(instance, metadata));
+        }
+        Assert.Equal(valid, SchemaValidator.Parse(GeneratedPatternMarker.MoldeContract.SchemaJson).Validate(instance).Count == 0);
+        Assert.Equal(valid, SchemaValidator.Parse(SchemaExporter.Export(metadata).ToJsonString()).Validate(instance).Count == 0);
+    }
+
     [Fact]
     public void GeneratedTimeSpanUsesTheSerializerConstantFormat()
     {

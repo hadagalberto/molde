@@ -1,6 +1,6 @@
 # Molde
 
-O Molde gera esquemas JSON no draft 2020-12 a partir de contratos de serialização do .NET 10 e valida JSON antes da desserialização. Ele usa as configurações de nomes, membros obrigatórios e conversores do System.Text.Json. Para saídas estruturadas, o Molde adapta o esquema ao OpenAI, Anthropic, Gemini ou Ollama e valida as restrições que o provedor não consegue expressar. [Dialetos dos provedores](docs/dialects.md)
+O Molde gera esquemas JSON no draft 2020-12 a partir de contratos de serialização do .NET 10 e valida JSON antes da desserialização. Ele usa os metadados de esquema que o System.Text.Json disponibiliza para nomes, membros obrigatórios e conversores. Para saídas estruturadas, o Molde adapta o esquema ao OpenAI, Anthropic, Gemini ou Ollama e valida as restrições que o provedor não consegue expressar. [Dialetos dos provedores](docs/dialects.md)
 
 ## Gerar um esquema e validar JSON
 
@@ -17,7 +17,11 @@ public static class StockExample
 {
     public static IReadOnlyList<ValidationError> Validate(string json)
     {
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            RespectRequiredConstructorParameters = true,
+        };
         var schema = SchemaExporter.Export(typeof(Stock), options);
         var validator = SchemaValidator.Parse(schema.ToJsonString());
         return validator.Validate(json);
@@ -62,4 +66,4 @@ public static class GeneratorExample
 }
 ```
 
-Consulte as [limitações conhecidas](docs/limitations.md), as [medições de desempenho](docs/benchmarks.md) e o [histórico de mudanças](CHANGELOG.md).
+Consulte as [limitações conhecidas](docs/limitations.md), as [medições de desempenho](docs/benchmarks.md), o [histórico de mudanças](CHANGELOG.md) e o [guia de contribuição](CONTRIBUTING.md).

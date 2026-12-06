@@ -26,7 +26,7 @@ Numeric assertions use exact decimal arithmetic. String lengths count Unicode co
 | .NET attribute | Exported keyword |
 | --- | --- |
 | `Description` | `description` |
-| `Range` with numeric operands | `minimum` and `maximum`, or the exclusive variants |
+| `Range` with finite `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, `double` or `decimal` operands | `minimum` and `maximum`, or the exclusive variants. Numeric conversion errors identify the invalid bound. |
 | `StringLength`, `MinLength`, `MaxLength` on strings | `minLength` and `maxLength` |
 | `MinLength`, `MaxLength` on collections or dictionaries | `minItems` and `maxItems`, or `minProperties` and `maxProperties` |
 | `RegularExpression` | `pattern`, wrapped to match the whole string and allow empty strings |

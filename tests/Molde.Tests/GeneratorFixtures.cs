@@ -37,6 +37,9 @@ internal sealed partial record GeneratedEnvelope(GeneratedEntry Entry);
 [MoldeSchema(typeof(GeneratorJsonContext))]
 internal sealed partial record GeneratedMarker(char Symbol, char? Alternate);
 
+[MoldeSchema(typeof(GeneratorJsonContext))]
+internal sealed partial record GeneratedPatternMarker([property: RegularExpression(".*")] char Symbol);
+
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(GeneratedBatch), "batch")]
 [JsonDerivedType(typeof(GeneratedBin), 7)]
@@ -52,4 +55,5 @@ internal sealed record GeneratedBin(string Code) : GeneratedEntry;
 [JsonSerializable(typeof(GeneratedNode))]
 [JsonSerializable(typeof(GeneratedEnvelope))]
 [JsonSerializable(typeof(GeneratedMarker))]
+[JsonSerializable(typeof(GeneratedPatternMarker))]
 internal sealed partial class GeneratorJsonContext : JsonSerializerContext;

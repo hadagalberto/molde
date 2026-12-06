@@ -21,6 +21,7 @@ public sealed class ReadmeTests
         };
         string[] documents =
         [
+            Path.Combine(AppContext.BaseDirectory, "CONTRIBUTING.md"),
             Path.Combine(AppContext.BaseDirectory, "README.md"),
             Path.Combine(AppContext.BaseDirectory, "README.pt-BR.md"),
             .. Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "docs"), "*.md"),
@@ -43,6 +44,7 @@ public sealed class ReadmeTests
         // The example record requires a string code and an integer Units parameter.
         // https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/extract-schema
         Assert.Empty(StockExample.Validate("""{"code":"A7","units":2}"""));
+        Assert.Equal("/required", Assert.Single(StockExample.Validate("""{"code":"A7"}""")).KeywordLocation);
         Assert.NotEmpty(StockExample.Validate("""{"Code":"A7","units":2}"""));
         ValidationError error = Assert.Single(StockExample.Validate("""{"code":"A7","units":"2"}"""));
         Assert.Equal("/units", error.InstanceLocation);

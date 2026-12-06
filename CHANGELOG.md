@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Robustness and contributor documentation
+
+- Report invalid commands and dialects, and identify input files and CLR types in CLI errors. Schema export reports invalid numeric range bounds and expected converter configuration errors with exit code 1.
+- Make the README and documentation examples self-contained, clarify CLI and provider behavior, and add setup, build, format and test instructions for contributors.
+- Extend coverage for CLI diagnostics, declared root references, Gemini constant validation, annotated character contracts and malformed Unicode in tool arguments. Fix the seeds for property tests.
+
 ### Correctness and security pass
 
 - Count object member checks and unsuccessful property-pattern attempts toward validation work limits. Bound provider snapshot expansion and CLI lint input. Escape control characters in CLI diagnostics.

@@ -35,26 +35,31 @@ internal static class CliApplication
             return 0;
         }
 
-        try
+        switch (args)
         {
-            switch (args)
-            {
-                case ["schema", var assembly, var type, "--dialect", var name, ..] when
-                    (args.Length == 5 || args is [.., "--explain"] && args.Length == 6) && ParseDialect(name) is { } dialect:
-                    return PrintSchema(assembly, type, dialect, args.Length == 6, output, error);
-                case ["lint", var input, "--dialect", var name] when ParseDialect(name) is { } dialect:
-                    return Lint(input, dialect, error);
-                default:
-                    error.WriteLine(Usage);
-                    return 2;
-            }
+            case ["schema", var assembly, var type, "--dialect", var name, ..] when
+                args.Length == 5 || args is [.., "--explain"] && args.Length == 6:
+                return ParseDialect(name) is { } schemaDialect
+                    ? PrintSchema(assembly, type, schemaDialect, args.Length == 6, output, error)
+                    : UsageError(error, $"Unknown dialect '{name}'.");
+            case ["lint", var input, "--dialect", var name]:
+                return ParseDialect(name) is { } lintDialect
+                    ? Lint(input, lintDialect, error)
+                    : UsageError(error, $"Unknown dialect '{name}'.");
+            case ["schema" or "lint", ..]:
+                return UsageError(error, $"Invalid arguments for '{args[0]}'.");
+            case []:
+                return UsageError(error, "Specify a command.");
+            default:
+                return UsageError(error, $"Unknown command '{args[0]}'.");
         }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or BadImageFormatException or TypeLoadException
-            or ReflectionTypeLoadException)
-        {
-            WriteDiagnostic(error, $"Unable to read the input. {failure.Message}");
-            return 3;
-        }
+    }
+
+    private static int UsageError(TextWriter error, string message)
+    {
+        WriteDiagnostic(error, message);
+        error.WriteLine(Usage);
+        return 2;
     }
 
     private static int PrintSchema(string assembly, string type, SchemaDialect dialect, bool explain, TextWriter output, TextWriter error)
@@ -66,9 +71,9 @@ internal static class CliApplication
             path = Path.GetFullPath(assembly);
             context = new ContractLoadContext(path);
         }
-        catch (Exception failure) when (failure is ArgumentException or InvalidOperationException)
+        catch (Exception failure) when (failure is ArgumentException or InvalidOperationException || IsAssemblyLoadFailure(failure))
         {
-            WriteDiagnostic(error, $"Unable to load the assembly. {failure.Message}");
+            WriteDiagnostic(error, $"Unable to load assembly '{assembly}'. {failure.Message}");
             return 3;
         }
         try
@@ -78,9 +83,9 @@ internal static class CliApplication
             {
                 contract = context.LoadFromAssemblyPath(path).GetType(type);
             }
-            catch (ArgumentException failure)
+            catch (Exception failure) when (failure is ArgumentException or TypeLoadException or ReflectionTypeLoadException)
             {
-                WriteDiagnostic(error, $"Unable to resolve the type. {failure.Message}");
+                WriteDiagnostic(error, $"Unable to resolve type '{type}' in '{assembly}'. {failure.Message}");
                 return 3;
             }
             if (contract is null)
@@ -89,27 +94,40 @@ internal static class CliApplication
                 return 3;
             }
 
+            CompiledSchema schema;
             try
             {
-                var schema = SchemaExporter.ExportForDialect(contract, dialect);
-                output.WriteLine(JsonSerializer.Serialize(schema.Schema, Indented));
-                if (explain)
-                {
-                    error.WriteLine(Explain(schema.Transforms).ToJsonString(Indented));
-                }
-                return 0;
+                schema = SchemaExporter.ExportForDialect(contract, dialect);
             }
-            catch (Exception failure) when (failure is ArgumentException or NotSupportedException or JsonException or InvalidOperationException)
+            catch (Exception failure) when (ContractFailure(failure) is ArgumentException or NotSupportedException or JsonException or InvalidOperationException)
             {
-                WriteSchemaError(error, failure);
+                WriteDiagnostic(error, $"Unable to export schema for type '{type}'. {DescribeSchemaError(ContractFailure(failure))}");
                 return 1;
             }
+            output.WriteLine(JsonSerializer.Serialize(schema.Schema, Indented));
+            if (explain)
+            {
+                error.WriteLine(Explain(schema.Transforms).ToJsonString(Indented));
+            }
+            return 0;
+        }
+        catch (Exception failure) when (IsAssemblyLoadFailure(failure))
+        {
+            WriteDiagnostic(error, $"Unable to load assembly '{assembly}' or one of its dependencies. {failure.Message}");
+            return 3;
         }
         finally
         {
             context.Unload();
         }
     }
+
+    private static bool IsAssemblyLoadFailure(Exception failure) =>
+        failure is IOException or UnauthorizedAccessException or BadImageFormatException or TypeLoadException or ReflectionTypeLoadException;
+
+    // The serializer constructs attributed converters through reflection.
+    private static Exception ContractFailure(Exception failure) =>
+        failure is TargetInvocationException { InnerException: { } cause } ? cause : failure;
 
     private static int Lint(string input, SchemaDialect dialect, TextWriter error)
     {
@@ -120,17 +138,17 @@ internal static class CliApplication
         }
         catch (DecoderFallbackException)
         {
-            error.WriteLine("Invalid JSON. The schema file contains an invalid Unicode sequence.");
+            WriteDiagnostic(error, $"Invalid JSON in schema file '{input}'. The file contains an invalid Unicode sequence.");
             return 1;
         }
         catch (JsonException failure)
         {
-            WriteSchemaError(error, failure);
+            WriteDiagnostic(error, $"Unable to lint schema file '{input}'. {failure.Message}");
             return 1;
         }
-        catch (ArgumentException failure)
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            WriteDiagnostic(error, $"Unable to read the schema. {failure.Message}");
+            WriteDiagnostic(error, $"Unable to read schema file '{input}'. {failure.Message}");
             return 3;
         }
         try
@@ -145,7 +163,7 @@ internal static class CliApplication
         }
         catch (Exception failure) when (failure is ArgumentException or NotSupportedException or JsonException)
         {
-            WriteSchemaError(error, failure);
+            WriteDiagnostic(error, $"Unable to lint schema file '{input}'. {DescribeSchemaError(failure)}");
             return 1;
         }
     }
@@ -181,8 +199,8 @@ internal static class CliApplication
         return text.ToString();
     }
 
-    private static void WriteSchemaError(TextWriter error, Exception failure) =>
-        WriteDiagnostic(error, failure is JsonException ? $"Invalid JSON. {failure.Message}" : failure.Message);
+    private static string DescribeSchemaError(Exception failure) =>
+        failure is JsonException ? $"Invalid JSON. {failure.Message}" : failure.Message;
 
     private static void WriteDiagnostic(TextWriter error, string message)
     {

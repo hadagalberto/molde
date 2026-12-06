@@ -79,6 +79,7 @@ Packages: `Molde` (core), `Molde.Extensions.AI` (integration with `Microsoft.Ext
 
 - The CLI keeps standard output valid schema JSON by sending the explanation to standard error. Lint reports required provider rewrites and fails when it finds any. See the [CLI reference](docs/cli.md).
 - Lint rejects schema files beyond 16,777,216 decoded UTF-16 code units with exit code 1 so the CLI cannot read arbitrarily large schema files into memory. Plain-text diagnostics escape control characters to keep input-derived text from controlling the terminal or adding diagnostic lines.
+- Usage errors report the rejected command, arguments or dialect before printing usage with exit code 2. File and type loading failures identify the input with exit code 3. Schema export translates numeric conversion failures from malformed range annotations into argument errors identifying the invalid bound. The CLI reports these errors and expected configuration failures raised through converter reflection with exit code 1.
 
 ## Quality bar
 

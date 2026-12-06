@@ -5,6 +5,8 @@ Import `Molde.Extensions.AI` and pass an `IChatClient`, the chat messages, and t
 ```csharp
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.AI;
 using Molde.Extensions.AI;
 
