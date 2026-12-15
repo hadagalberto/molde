@@ -1,6 +1,9 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets the PackageVersion entries below also raise transitive dependencies, so a patched
+         System.Text.Json replaces the vulnerable copy that Anthropic pulls into the tests. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Anthropic" Version="13.17.0" />
@@ -13,6 +16,10 @@
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
+    <!-- Not referenced directly. Anthropic 13.17.0 depends on System.Text.Json 10.0.6, inside the range
+         10.0.0-10.0.15 affected by GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89 (high). NuGet audit with
+         NU1903 as an error can then fail restore. 10.0.16 is the patched release. -->
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 </Project>
