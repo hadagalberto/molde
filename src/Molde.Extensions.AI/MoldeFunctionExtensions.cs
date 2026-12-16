@@ -77,6 +77,7 @@ public static class MoldeFunctionExtensions
                 writer.WriteStartObject();
                 foreach (var (name, value) in arguments)
                 {
+                    SchemaDocument.CheckUtf16(name);
                     writer.WritePropertyName(name);
                     switch (value)
                     {
@@ -84,9 +85,19 @@ public static class MoldeFunctionExtensions
                             writer.WriteNullValue();
                             break;
                         case JsonElement element:
+                            // Writing a JsonElement can replace malformed UTF-8.
+                            SchemaDocument.CheckElementUnicode(element);
                             element.WriteTo(writer);
                             break;
                         default:
+                            if (value is string text)
+                            {
+                                SchemaDocument.CheckUtf16(text);
+                            }
+                            else if (value is char character)
+                            {
+                                SchemaDocument.CheckUtf16([character]);
+                            }
                             JsonSerializer.Serialize(writer, value, JsonSerializerOptions.GetTypeInfo(value.GetType()));
                             break;
                     }
@@ -95,7 +106,7 @@ public static class MoldeFunctionExtensions
             }
             // Nested arguments may already have been parsed by the SDK. Check
             // for duplicates that are still present in their JSON representation.
-            return JsonElement.Parse(buffer.WrittenSpan, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            return SchemaDocument.ParseJson(buffer.WrittenSpan);
         }
 
         private static IReadOnlyDictionary<string, object?> WithStrictFlag(IReadOnlyDictionary<string, object?> properties, SchemaDialect dialect)

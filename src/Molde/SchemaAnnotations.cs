@@ -22,8 +22,12 @@ internal static class SchemaAnnotations
         RegularExpressionAttribute? pattern = AttributeFrom<RegularExpressionAttribute>(property);
         EmailAddressAttribute? email = AttributeFrom<EmailAddressAttribute>(property);
         UrlAttribute? url = AttributeFrom<UrlAttribute>(property);
+        // The built-in char converter exports length bounds. Custom converters
+        // can choose a different JSON representation without these bounds.
+        bool builtInChar = (context.TypeInfo.Type == typeof(char) || context.TypeInfo.Type == typeof(char?)) &&
+            node is JsonObject { } shape && shape["minLength"] is not null && shape["maxLength"] is not null;
         if (description is null && range is null && length is null && min is null &&
-            max is null && pattern is null && email is null && url is null)
+            max is null && pattern is null && email is null && url is null && !builtInChar)
         {
             return node;
         }
@@ -35,16 +39,20 @@ internal static class SchemaAnnotations
         }
         if (range is not null)
         {
-            schema[range.MinimumIsExclusive ? "exclusiveMinimum" : "minimum"] = RangeValue(range.Minimum, range);
-            schema[range.MaximumIsExclusive ? "exclusiveMaximum" : "maximum"] = RangeValue(range.Maximum, range);
+            schema[range.MinimumIsExclusive ? "exclusiveMinimum" : "minimum"] = RangeValue(range.Minimum, range, "minimum", property?.Name);
+            schema[range.MaximumIsExclusive ? "exclusiveMaximum" : "maximum"] = RangeValue(range.Maximum, range, "maximum", property?.Name);
         }
         if (length is not null || min is not null || max is not null)
         {
             ApplyLength(context.TypeInfo, schema, length, min, max);
         }
+        if (builtInChar)
+        {
+            schema["pattern"] = SchemaPattern.CharPattern;
+        }
         if (pattern is not null)
         {
-            schema["pattern"] = SchemaPattern.FromRegularExpression(pattern.Pattern);
+            SchemaPattern.ApplyRegularExpression(schema, pattern.Pattern);
         }
         if (email is not null || url is not null)
         {
@@ -96,7 +104,7 @@ internal static class SchemaAnnotations
         }
     }
 
-    private static JsonNode RangeValue(object limit, RangeAttribute attribute)
+    private static JsonNode RangeValue(object limit, RangeAttribute attribute, string bound, string? member)
     {
         TypeCode type = Type.GetTypeCode(attribute.OperandType);
         if (attribute.OperandType.IsEnum || type is < TypeCode.SByte or > TypeCode.Decimal)
@@ -105,7 +113,16 @@ internal static class SchemaAnnotations
         }
 
         CultureInfo culture = attribute.ParseLimitsInInvariantCulture ? CultureInfo.InvariantCulture : CultureInfo.CurrentCulture;
-        var value = (IFormattable)Convert.ChangeType(limit, type, culture)!;
+        IFormattable value;
+        try
+        {
+            value = (IFormattable)Convert.ChangeType(limit, type, culture)!;
+        }
+        catch (Exception failure) when (failure is FormatException or OverflowException)
+        {
+            string location = member is null ? "" : $" Property '{member}'.";
+            throw new ArgumentException($"Range {bound} must be a valid {attribute.OperandType} value.{location}", failure);
+        }
         if (value is double doubleValue && !double.IsFinite(doubleValue) || value is float floatValue && !float.IsFinite(floatValue))
         {
             throw new ArgumentException("Range bounds must be finite JSON numbers.");

@@ -168,6 +168,23 @@ public sealed class GeneratorTests
     [InlineData("public partial class Model { public System.Collections.Generic.Dictionary<int, int>? Map { get; set; } }", "[JsonSerializable(typeof(Model))]", "string-keyed")]
     [InlineData("public partial class Model { public System.Collections.Generic.Queue<int>? Queue { get; set; } }", "[JsonSerializable(typeof(Model))]", "generic contract")]
     [InlineData("public partial class Model { [JsonNumberHandling(JsonNumberHandling.WriteAsString)] public int Number { get; set; } }", "[JsonSerializable(typeof(Model))]", "JsonNumberHandling")]
+    // A derived converter attribute can supply the converter at runtime.
+    // https://learn.microsoft.com/dotnet/api/system.text.json.serialization.jsonconverterattribute.createconverter
+    [InlineData("""
+        [SyntheticConverter] public partial class Model;
+        public sealed class SyntheticConverterAttribute : JsonConverterAttribute
+        {
+            public override JsonConverter CreateConverter(System.Type typeToConvert) => new ModelConverter();
+
+            private sealed class ModelConverter : JsonConverter<Model>
+            {
+                public override Model Read(ref Utf8JsonReader reader, System.Type type, JsonSerializerOptions options) =>
+                    reader.GetString() == "stock" ? new Model() : throw new JsonException();
+                public override void Write(Utf8JsonWriter writer, Model value, JsonSerializerOptions options) =>
+                    writer.WriteStringValue("stock");
+            }
+        }
+        """, "[JsonSerializable(typeof(Model))]", "SyntheticConverterAttribute")]
     [InlineData("public partial class Model { [JsonPropertyName(\"X\")] public int Number { get; set; } public int X { get; set; } }", "[JsonSerializable(typeof(Model))]", "Duplicate")]
     [InlineData("public partial class Model { [System.ComponentModel.DataAnnotations.MaxLength(0)] public string? X { get; set; } }", "[JsonSerializable(typeof(Model))]", "length")]
     [InlineData("public partial class Model { [System.ComponentModel.DataAnnotations.MaxLength(2)] public int X { get; set; } }", "[JsonSerializable(typeof(Model))]", "Length annotations")]
@@ -198,6 +215,81 @@ public sealed class GeneratorTests
         Assert.Equal("MOLDE001", diagnostic.Id);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Contains(reason, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"A\"", "null", true)]
+    [InlineData("\"\\u0000\"", "\"\\uFFFF\"", true)]
+    [InlineData("\"\\uD83D\\uDE80\"", "null", false)]
+    [InlineData("\"A\"", "\"\\uD83D\\uDE80\"", false)]
+    [InlineData("\"AB\"", "null", false)]
+    public void ExportedCharSchemasAgreeWithSystemTextJson(string symbol, string alternate, bool valid)
+    {
+        // The built-in converter accepts exactly one UTF-16 code unit.
+        // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/CharConverter.cs
+        var metadata = GeneratorJsonContext.Default.GeneratedMarker;
+        string instance = $$"""{"symbol":{{symbol}},"alternate":{{alternate}}}""";
+        if (valid)
+        {
+            Assert.NotNull(JsonSerializer.Deserialize(instance, metadata));
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(instance, metadata));
+        }
+        Assert.Equal(valid, SchemaValidator.Parse(GeneratedMarker.MoldeContract.SchemaJson).Validate(instance).Count == 0);
+        Assert.Equal(valid, SchemaValidator.Parse(SchemaExporter.Export(metadata).ToJsonString()).Validate(instance).Count == 0);
+    }
+
+    [Theory]
+    [InlineData("\"A\"", true, true)]
+    [InlineData("\"\\n\"", true, false)]
+    [InlineData("\"\\uD83D\\uDE80\"", false, false)]
+    public void CharAnnotationAndSerializerConstraintsBothApply(string symbol, bool fitsChar, bool valid)
+    {
+        // The built-in converter requires one UTF-16 code unit. The .NET
+        // regular expression .* does not match a whole newline without Singleline.
+        // https://learn.microsoft.com/dotnet/standard/base-types/regular-expression-options#single-line-mode
+        // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/CharConverter.cs
+        var metadata = GeneratorJsonContext.Default.GeneratedPatternMarker;
+        string instance = $$"""{"symbol":{{symbol}}}""";
+        if (fitsChar)
+        {
+            var value = JsonSerializer.Deserialize(instance, metadata)!;
+            Assert.Equal(valid, new System.ComponentModel.DataAnnotations.RegularExpressionAttribute(".*").IsValid(value.Symbol));
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(instance, metadata));
+        }
+        Assert.Equal(valid, SchemaValidator.Parse(GeneratedPatternMarker.MoldeContract.SchemaJson).Validate(instance).Count == 0);
+        Assert.Equal(valid, SchemaValidator.Parse(SchemaExporter.Export(metadata).ToJsonString()).Validate(instance).Count == 0);
+    }
+
+    [Fact]
+    public void GeneratedTimeSpanUsesTheSerializerConstantFormat()
+    {
+        // The .NET 10 TimeSpan converter writes the invariant 'c' format
+        // and exports a pattern for that shape, independently of JSON Schema's ISO duration.
+        // https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/Converters/Value/TimeSpanConverter.cs
+        const string source = """
+            using System;
+            using System.Text.Json.Serialization;
+            using Molde;
+            [JsonSerializable(typeof(Model))]
+            public partial class Context : JsonSerializerContext;
+            [MoldeSchema(typeof(Context))]
+            public partial record Model(TimeSpan Elapsed);
+            """;
+        var result = Assert.Single(Run(source).Driver.GetRunResult().Results);
+        string schema = GetLiteral(Assert.Single(result.GeneratedSources).SyntaxTree);
+        var elapsed = JsonElement.Parse(schema).GetProperty("properties").GetProperty("Elapsed");
+        Assert.False(elapsed.TryGetProperty("format", out _));
+        var validator = SchemaValidator.Parse(schema);
+        Assert.Empty(validator.Validate("""{"Elapsed":"-1.02:03:04.5000000"}"""));
+        Assert.Empty(validator.Validate("""{"Elapsed":"00:00:00"}"""));
+        Assert.NotEmpty(validator.Validate("""{"Elapsed":"PT1H"}"""));
+        Assert.NotEmpty(validator.Validate("""{"Elapsed":"01:00:00\n"}"""));
     }
 
     [Fact]

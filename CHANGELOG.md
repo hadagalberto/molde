@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Robustness and contributor documentation
+
+- Report invalid commands and dialects, and identify input files and CLR types in CLI errors. Schema export reports invalid numeric range bounds and expected converter configuration errors with exit code 1.
+- Make the README and documentation examples self-contained, clarify CLI and provider behavior, and add setup, build, format and test instructions for contributors.
+- Extend coverage for CLI diagnostics, declared root references, Gemini constant validation, annotated character contracts and malformed Unicode in tool arguments. Fix the seeds for property tests.
+
+### Correctness and security pass
+
+- Count object member checks and unsuccessful property-pattern attempts toward validation work limits. Bound provider snapshot expansion and CLI lint input. Escape control characters in CLI diagnostics.
+- Reject malformed Unicode in direct tool arguments before invocation. Observe cancellation before delivering previews or final values after deserialization.
+- Align runtime and generated `char` schemas with System.Text.Json and report unsupported derived converter attributes during generation.
+
+### Independent audit (2026-12)
+
+- Reject malformed Unicode in schemas, responses and CLI input files. Return the documented CLI exit code for an invalid CLR type name.
+- Bound validation work across shared references and deduplicate shared streaming rules. Use structural hashing for `uniqueItems` while preserving exact decimal and object equality.
+- Enforce non-null roots for opaque reference contracts, run DataAnnotations on converter-backed CLR values, and generate the System.Text.Json `TimeSpan` string shape.
+- Add manual CI dispatch and NuGet caching across the existing platform matrix. See the [audit](docs/AUDIT-CODEX-2026-12.md).
+
 ### Review fixes (2026-12)
 
 - Fixed provider dialect compilation of `[JsonPolymorphic]` types. The discriminator's `required` list beside the union is now distributed into each branch instead of failing for every provider dialect.

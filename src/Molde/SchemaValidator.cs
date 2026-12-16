@@ -23,7 +23,7 @@ public sealed class SchemaValidator
 
     /// <summary>Returns the failed assertions. An empty result means the instance satisfied the schema.</summary>
     /// <exception cref="JsonException">The instance is malformed JSON or contains duplicate property names.</exception>
-    /// <exception cref="InvalidOperationException">Evaluation encountered a reference cycle, exceeded its depth limit, or timed out matching a pattern.</exception>
+    /// <exception cref="InvalidOperationException">Evaluation encountered a reference cycle, exceeded a depth or work limit, or timed out matching a pattern.</exception>
     public IReadOnlyList<ValidationError> Validate(string instance)
     {
         ArgumentNullException.ThrowIfNull(instance);

@@ -46,6 +46,18 @@ public sealed class NonNullRootTests
     }
 
     [Fact]
+    public void UntypedObjectRootStillRejectsNull()
+    {
+        // Molde requests a non-null T (SPEC.md), even though System.Object can
+        // represent any non-null JSON value. Draft 2020-12 expresses this using not.
+        // https://json-schema.org/draft/2020-12/json-schema-core#section-10.2.1.4
+        var validator = SchemaValidator.Parse(SchemaExporter.Export(typeof(object), Options).ToJsonString());
+        Assert.Empty(validator.Validate("{}"));
+        Assert.Empty(validator.Validate("17"));
+        Assert.NotEmpty(validator.Validate("null"));
+    }
+
+    [Fact]
     public void ValueTypeRootsKeepTheirNullability()
     {
         // Nullable<T> is an explicit request for an optional value.

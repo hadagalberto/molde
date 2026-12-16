@@ -1,15 +1,17 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Molde;
 
 internal static class SchemaPattern
 {
+    internal const string CharPattern = @"^[\u0000-\uD7FF\uE000-\uFFFF](?![\s\S])";
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
 
     public static Regex Compile(string pattern) =>
         new(pattern, RegexOptions.CultureInvariant | RegexOptions.ECMAScript, MatchTimeout);
 
-    public static string FromRegularExpression(string pattern)
+    private static string FromRegularExpression(string pattern)
     {
         // Check the input on its own so it cannot borrow syntax from the wrapper.
         _ = new Regex(pattern, RegexOptions.CultureInvariant, MatchTimeout);
@@ -19,5 +21,15 @@ internal static class SchemaPattern
         string wrapped = $"^(?:{pattern})?(?![\\s\\S])";
         _ = Compile(wrapped);
         return wrapped;
+    }
+
+    public static void ApplyRegularExpression(JsonObject schema, string pattern)
+    {
+        string wrapped = FromRegularExpression(pattern);
+        if (schema["pattern"] is { } existing)
+        {
+            wrapped = $"(?={existing.GetValue<string>()}){wrapped}";
+        }
+        schema["pattern"] = wrapped;
     }
 }

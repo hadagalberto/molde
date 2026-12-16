@@ -8,13 +8,14 @@ namespace Molde;
 internal sealed class StreamSchema(SchemaDocument document)
 {
     private readonly Dictionary<string, Rule[]> _rules = new(StringComparer.Ordinal);
+    private readonly SchemaWorkBudget _patternWork = new();
 
     public Rule[] Root => RulesAt("");
 
     public Rule[] Property(Rule[] parent, string name, StreamPath path, out ValidationError? error)
     {
         error = null;
-        var children = new List<Rule>();
+        var children = new List<Rule[]>();
         foreach (Rule rule in parent)
         {
             JsonElement schema = rule.Schema;
@@ -23,20 +24,23 @@ internal sealed class StreamSchema(SchemaDocument document)
                 continue;
             }
 
-            bool matched = schema.TryGetProperty("properties", out JsonElement properties) && properties.TryGetProperty(name, out _);
+            string properties = rule.Keyword("properties");
+            bool matched = document.HasProperty(properties, name);
             if (matched)
             {
-                children.AddRange(RulesAt(JsonPointer.Append(rule.Keyword("properties"), name)));
+                children.Add(RulesAt(JsonPointer.Append(properties, name)));
             }
 
             if (schema.TryGetProperty("patternProperties", out JsonElement patterns))
             {
+                string patternPath = rule.Keyword("patternProperties");
                 foreach (JsonProperty pattern in patterns.EnumerateObject())
                 {
-                    string location = JsonPointer.Append(rule.Keyword("patternProperties"), pattern.Name);
+                    string location = JsonPointer.Append(patternPath, pattern.Name);
+                    _patternWork.Consume(location);
                     if (document.MatchPattern(location, name))
                     {
-                        children.AddRange(RulesAt(location));
+                        children.Add(RulesAt(location));
                         matched = true;
                     }
                 }
@@ -49,15 +53,15 @@ internal sealed class StreamSchema(SchemaDocument document)
                     error = rule.Fail(path, "additionalProperties", "Additional properties are forbidden.");
                     return [];
                 }
-                children.AddRange(RulesAt(rule.Keyword("additionalProperties")));
+                children.Add(RulesAt(rule.Keyword("additionalProperties")));
             }
         }
-        return [.. children];
+        return Combine(children);
     }
 
     public Rule[] Item(Rule[] parent, int index)
     {
-        var children = new List<Rule>();
+        var children = new List<Rule[]>();
         foreach (Rule rule in parent)
         {
             JsonElement schema = rule.Schema;
@@ -67,15 +71,22 @@ internal sealed class StreamSchema(SchemaDocument document)
             }
             if (schema.TryGetProperty("prefixItems", out JsonElement prefix) && index < prefix.GetArrayLength())
             {
-                children.AddRange(RulesAt(JsonPointer.Append(rule.Keyword("prefixItems"), index)));
+                children.Add(RulesAt(JsonPointer.Append(rule.Keyword("prefixItems"), index)));
             }
             else if (schema.TryGetProperty("items", out _))
             {
-                children.AddRange(RulesAt(rule.Keyword("items")));
+                children.Add(RulesAt(rule.Keyword("items")));
             }
         }
-        return [.. children];
+        return Combine(children);
     }
+
+    private static Rule[] Combine(List<Rule[]> children) => children switch
+    {
+        [] => [],
+        [var rules] => rules,
+        _ => [.. children.SelectMany(rules => rules).DistinctBy(rule => rule.Location, StringComparer.Ordinal)],
+    };
 
     private Rule[] RulesAt(string location)
     {
@@ -123,14 +134,13 @@ internal sealed class StreamSchema(SchemaDocument document)
 
     internal sealed class Rule
     {
-        private readonly string _location;
         private readonly HashSet<JsonValueKind>? _types;
         private readonly HashSet<JsonValueKind>? _enumKinds;
 
         public Rule(JsonElement schema, string location)
         {
             Schema = schema;
-            _location = location;
+            Location = location;
             if (schema.ValueKind != JsonValueKind.Object)
             {
                 return;
@@ -160,11 +170,12 @@ internal sealed class StreamSchema(SchemaDocument document)
         }
 
         public JsonElement Schema { get; }
+        public string Location { get; }
         public bool RequiresInteger { get; }
         public string[]? EnumStrings { get; }
         public int MaxLength { get; } = int.MaxValue;
 
-        public string Keyword(string name) => JsonPointer.Append(_location, name);
+        public string Keyword(string name) => JsonPointer.Append(Location, name);
 
         public ValidationError Fail(StreamPath path, string keyword, string message) => new(path.ToString(), Keyword(keyword), message);
 
@@ -172,7 +183,7 @@ internal sealed class StreamSchema(SchemaDocument document)
         {
             if (Schema.ValueKind == JsonValueKind.False)
             {
-                return new(path.ToString(), _location, "The boolean schema forbids this value.");
+                return new(path.ToString(), Location, "The boolean schema forbids this value.");
             }
             if (_types is not null && !_types.Contains(kind))
             {

@@ -5,6 +5,8 @@ Import `Molde.Extensions.AI` and pass an `IChatClient`, the chat messages, and t
 ```csharp
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.AI;
 using Molde.Extensions.AI;
 
@@ -41,13 +43,13 @@ The library depends on `Microsoft.Extensions.AI.Abstractions` for the chat and f
 ## Response handling
 
 - Check `Success` before reading `Value`. A successful result contains an explicit JSON null only when `T` admits null, such as `int?`. A class or record root rejects null. `Attempts` contains every response, validation error and accepted framing diagnostic.
-- Molde checks the response against the provider wire contract where available, decodes it, checks the original assertions, deserializes, and then applies DataAnnotations. Errors provide JSON Pointers and CLR member paths where the serializer contract can map them.
+- Molde checks the response against the provider wire contract where available, decodes it, checks the original assertions, deserializes, and then applies DataAnnotations, including object and public property validation on converter-backed CLR values. Errors provide JSON Pointers and CLR member paths where the serializer contract can map them.
 - `MaxRepairAttempts` defaults to zero. A repair starts with the original conversation and includes one feedback message from the last failure. Feedback uses up to eight failed checks with schema information and recognized paths. Raw response text and model-chosen property names are excluded from feedback. Provider refusals and incomplete finishes end the exchange. Transport errors and cancellation propagate. Usage sums the counts reported across attempts, leaving a count unknown if no attempt reported it.
 - `GetStreamingResponseAsync` yields provisional `Snapshot` values with completed wire paths. `AttemptNumber` increases when a repair restarts streaming. The final update contains `Result`, the verdict for the exchange. After an early JSON error the helper stops parsing that attempt and continues reading to collect the finish reason and usage. Set `MoldeChatOptions.StreamOptions` to opt into [framing wrappers](streaming.md).
 
 ## Tools
 
-`CompileParameterSchema` adapts the parameter schema from an existing `AIFunction`. `WithMoldeSchema` returns an invokable function suitable for `ChatOptions.Tools`. It validates arguments, decodes OpenAI omission sentinels, and forwards valid arguments to the original binding. Anthropic uses its strict tool input dialect here. The OpenAI adapter also reads the request-level strict flag for tools without their own override.
+`CompileParameterSchema` adapts the parameter schema from an existing `AIFunction`. `WithMoldeSchema` returns an invokable function suitable for `ChatOptions.Tools`. It validates arguments, decodes OpenAI omission sentinels, and forwards valid arguments to the original binding. It reports malformed Unicode in argument names, direct string and character arguments, and JSON elements as a `JsonException`. Anthropic uses its strict tool input dialect here. The OpenAI adapter also reads the request-level strict flag for tools without their own override.
 
 ## Known limitations
 

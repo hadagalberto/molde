@@ -8,6 +8,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
 {
     internal const string WrapperProperty = "value";
     private const int MaxExpandedNodes = 20_000;
+    private const int MaxSnapshotLength = 16 * 1024 * 1024;
     private const int MaxWireSchemaDepth = 60;
     private const int MaxInlineDepth = 256;
     private static readonly JsonElement Null = JsonElement.Parse("null");
@@ -24,6 +25,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
     private string _root = "";
     private bool _wrapped;
     private int _expandedNodes;
+    private int _remainingSnapshotLength = MaxSnapshotLength;
 
     public CompiledSchema Compile()
     {
@@ -591,7 +593,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             var visited = new HashSet<string>(StringComparer.Ordinal);
             foreach (string subschema in subschemas)
             {
-                open |= CollectNames(subschema, names, visited);
+                open |= CollectNames(subschema, names, visited, depth: 0);
             }
             if (keyword.Name == "dependentRequired")
             {
@@ -610,12 +612,16 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         }
     }
 
-    private bool CollectNames(string path, HashSet<string> names, HashSet<string> visited)
+    private bool CollectNames(string path, HashSet<string> names, HashSet<string> visited, int depth)
     {
         JsonElement schema = source[path];
         if (!visited.Add(path) || schema.ValueKind != JsonValueKind.Object)
         {
             return false;
+        }
+        if (depth >= MaxInlineDepth)
+        {
+            throw Unsupported(path, $"Reference traversal exceeds {MaxInlineDepth} levels while checking closed-object properties.");
         }
         bool open = schema.TryGetProperty("patternProperties", out _) ||
             schema.TryGetProperty("additionalProperties", out JsonElement additional) && additional.ValueKind != JsonValueKind.False;
@@ -630,21 +636,21 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
             switch (keyword.Name)
             {
                 case "$ref":
-                    open |= CollectNames(source.ReferenceTarget(location), names, visited);
+                    open |= CollectNames(source.ReferenceTarget(location), names, visited, depth + 1);
                     break;
                 case "allOf" or "anyOf" or "oneOf":
                     foreach (int index in Indexes(keyword.Value))
                     {
-                        open |= CollectNames(JsonPointer.Append(location, index), names, visited);
+                        open |= CollectNames(JsonPointer.Append(location, index), names, visited, depth + 1);
                     }
                     break;
                 case "if" or "then" or "else":
-                    open |= CollectNames(location, names, visited);
+                    open |= CollectNames(location, names, visited, depth + 1);
                     break;
                 case "dependentSchemas":
                     foreach (JsonProperty dependency in keyword.Value.EnumerateObject())
                     {
-                        open |= CollectNames(JsonPointer.Append(location, dependency.Name), names, visited);
+                        open |= CollectNames(JsonPointer.Append(location, dependency.Name), names, visited, depth + 1);
                     }
                     break;
                 case "dependentRequired":
@@ -750,7 +756,7 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
         Record(path, "drop-keyword", value, null, DialectRules.IsAnnotation(keyword) ? SchemaSemanticImpact.None : SchemaSemanticImpact.PostValidation);
 
     private void Record(string path, string rule, JsonElement? before, JsonNode? after, SchemaSemanticImpact impact = SchemaSemanticImpact.None) =>
-        _transforms.Add(new SchemaTransform(path, rule, before, after is null ? null : Snapshot(after), impact));
+        _transforms.Add(new SchemaTransform(path, rule, before, after is null ? null : Snapshot(after, path), impact));
 
     private NotSupportedException Unsupported(string path, string reason) => DialectRules.Unsupported(dialect, path, reason);
 
@@ -779,5 +785,14 @@ internal sealed class DialectCompiler(SchemaDocument source, SchemaDialect diale
 
     private static JsonNode? Copy(JsonElement value) => JsonNode.Parse(value.GetRawText());
 
-    private static JsonElement Snapshot(JsonNode node) => SchemaDocument.ParseJson(node.ToJsonString());
+    private JsonElement Snapshot(JsonNode node, string path = "")
+    {
+        string json = node.ToJsonString();
+        if (json.Length > _remainingSnapshotLength)
+        {
+            throw Unsupported(path, $"Provider schema snapshots exceed {MaxSnapshotLength} UTF-16 code units in total.");
+        }
+        _remainingSnapshotLength -= json.Length;
+        return SchemaDocument.ParseJson(json);
+    }
 }

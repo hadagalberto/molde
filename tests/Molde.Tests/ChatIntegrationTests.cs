@@ -245,6 +245,55 @@ public sealed class ChatIntegrationTests
     }
 
     [Fact]
+    public async Task ConverterBackedObjectsStillRunPostDeserializationValidation()
+    {
+        // Validator.TryValidateObject runs the CLR property's RequiredAttribute
+        // regardless of how a custom converter builds the object.
+        // https://learn.microsoft.com/dotnet/api/system.componentmodel.dataannotations.validator.tryvalidateobject
+        using var client = new ScriptedChatClient(null, [Response("\"\""), Response("\"A7\"")]);
+        var result = await client.GetResponseAsync(Prompt, Contract<ConvertedSlot>(), options: new() { MaxRepairAttempts = 1 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.Success);
+        Assert.Equal("A7", result.Value?.Label);
+        Assert.Equal(2, result.Attempts.Count);
+        Assert.Equal(nameof(ConvertedSlot.Label), Assert.Single(result.Attempts[0].Errors).MemberPath);
+    }
+
+    [Theory]
+    [InlineData("\"2026-12-06T00:00:00+14:00\"", true)]
+    [InlineData("\"2026-12-06T00:00:00+14:01\"", false)]
+    public async Task TypedValidationEnforcesTheDateTimeOffsetBoundary(string json, bool success)
+    {
+        // DateTimeOffset allows offsets from -14:00 through +14:00.
+        // https://learn.microsoft.com/dotnet/api/system.datetimeoffset.-ctor
+        using var client = new ScriptedChatClient(null, [Response(json)]);
+        var result = await client.GetResponseAsync(Prompt, Contract<DateTimeOffset>(),
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(success, result.Success);
+        if (success)
+        {
+            Assert.Equal(new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc), result.Value.UtcDateTime);
+            Assert.Equal(TimeSpan.FromHours(14), result.Value.Offset);
+        }
+        else
+        {
+            Assert.Single(result.Attempts[0].Errors);
+        }
+    }
+
+    [JsonConverter(typeof(ConvertedSlotConverter))]
+    public sealed record ConvertedSlot([property: Required] string Label);
+
+    public sealed class ConvertedSlotConverter : JsonConverter<ConvertedSlot>
+    {
+        public override ConvertedSlot Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new(reader.GetString()!);
+
+        public override void Write(Utf8JsonWriter writer, ConvertedSlot value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Label);
+    }
+
+    [Fact]
     public async Task MultipleMessagesCannotBeCombinedIntoOneSuccessfulPayload()
     {
         using var client = new ScriptedChatClient(null,
@@ -394,6 +443,55 @@ public sealed class ChatIntegrationTests
         Assert.Equal(1, client.DisposedStreams);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public async Task CancellationDuringDeserializationPreventsReturningAResponse(bool streaming, int cancelOnRead)
+    {
+        // Cancellation is deterministic here: System.Text.Json calls the hook
+        // after binding the response in the same operation.
+        // https://learn.microsoft.com/dotnet/api/system.text.json.serialization.metadata.jsontypeinfo.ondeserialized
+        const string json = """{"Label":"A7"}""";
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int reads = 0;
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(Slot))
+            {
+                info.OnDeserialized = _ =>
+                {
+                    if (++reads == cancelOnRead)
+                    {
+                        cancellation.Cancel();
+                    }
+                };
+            }
+        });
+        var metadata = new JsonSerializerOptions { TypeInfoResolver = resolver };
+        var contract = (JsonTypeInfo<Slot>)metadata.GetTypeInfo(typeof(Slot));
+        using var client = new ScriptedChatClient(null, [Response(json)], [[Update(json)]]);
+        if (streaming)
+        {
+            await using var reader = client.GetStreamingResponseAsync(Prompt, contract,
+                cancellationToken: TestContext.Current.CancellationToken).GetAsyncEnumerator(cancellation.Token);
+            if (cancelOnRead == 2)
+            {
+                Assert.True(await reader.MoveNextAsync());
+                Assert.Equal("A7", reader.Current.Snapshot!.Value!.Label);
+            }
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reader.MoveNextAsync());
+            Assert.Equal(1, client.DisposedStreams);
+        }
+        else
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetResponseAsync(Prompt, contract,
+                cancellationToken: cancellation.Token));
+        }
+        Assert.Single(client.Requests);
+    }
+
     [Fact]
     public async Task AFunctionKeepsItsBindingAndRejectsInvalidWireArgumentsBeforeInvocation()
     {
@@ -455,6 +553,39 @@ public sealed class ChatIntegrationTests
         var arguments = new AIFunctionArguments { ["slot"] = JsonElement.Parse("""{"label":"A7","label":"B8"}""") };
         await Assert.ThrowsAsync<JsonException>(async () => await function.InvokeAsync(arguments, TestContext.Current.CancellationToken));
         Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("escaped value")]
+    [InlineData("escaped name")]
+    [InlineData("UTF-8 value")]
+    [InlineData("CLR string")]
+    [InlineData("CLR char")]
+    [InlineData("CLR name")]
+    public async Task AFunctionRejectsMalformedUnicodeBeforeInvocation(string encoding)
+    {
+        // RFC 8259 section 8.2 identifies unpaired surrogates as incompatible
+        // with interoperable JSON. A Unicode scalar such as U+1F680 is valid.
+        // https://www.rfc-editor.org/rfc/rfc8259#section-8.2
+        int calls = 0;
+        AIFunction function = AIFunctionFactory.Create((JsonElement item) => { calls++; return item.ValueKind.ToString(); }, "inspect")
+            .WithMoldeSchema(SchemaDialect.Generic);
+        var valid = new AIFunctionArguments { ["item"] = JsonElement.Parse("""{"note":"\uD83D\uDE80"}""") };
+        object? result = await function.InvokeAsync(valid, TestContext.Current.CancellationToken);
+        Assert.Equal("Object", Assert.IsType<JsonElement>(result).GetString());
+
+        string loneSurrogate = new((char)0xD800, 1);
+        AIFunctionArguments invalid = encoding switch
+        {
+            "escaped value" => new() { ["item"] = JsonElement.Parse("""{"unused":["\uD800"]}""") },
+            "escaped name" => new() { ["item"] = JsonElement.Parse("""{"unused":{"\uD800":0}}""") },
+            "UTF-8 value" => new() { ["item"] = JsonElement.Parse((ReadOnlySpan<byte>)[(byte)'"', 0xFF, (byte)'"']) },
+            "CLR string" => new() { ["item"] = loneSurrogate },
+            "CLR char" => new() { ["item"] = loneSurrogate[0] },
+            _ => new() { ["item"] = 0, [loneSurrogate] = 0 },
+        };
+        await Assert.ThrowsAsync<JsonException>(async () => await function.InvokeAsync(invalid, TestContext.Current.CancellationToken));
+        Assert.Equal(1, calls);
     }
 
     // Nullable<T> keeps an explicit null alternative at the root; reference-type roots are non-null.

@@ -8,7 +8,11 @@ public static class StockExample
 {
     public static IReadOnlyList<ValidationError> Validate(string json)
     {
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            RespectRequiredConstructorParameters = true,
+        };
         var schema = SchemaExporter.Export(typeof(Stock), options);
         var validator = SchemaValidator.Parse(schema.ToJsonString());
         return validator.Validate(json);

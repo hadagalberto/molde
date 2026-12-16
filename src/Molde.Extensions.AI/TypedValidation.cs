@@ -84,6 +84,12 @@ internal static class TypedValidation
         contract = DerivedContract(contract, instance);
         switch (contract.Kind)
         {
+            case JsonTypeInfoKind.None when value is IValidatableObject ||
+                contract.Converter.GetType().Assembly != typeof(JsonSerializer).Assembly:
+                // The converter owns the wire shape, but the resulting CLR
+                // object still participates in DataAnnotations validation.
+                ValidateObject(value, contract, pointer, member, declared, errors);
+                break;
             case JsonTypeInfoKind.Object:
                 ValidateObject(value, contract, pointer, member, declared, errors);
                 foreach (var property in contract.Properties)

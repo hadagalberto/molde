@@ -25,7 +25,7 @@ internal static class ContractAnnotations
         {
             try
             {
-                schema["pattern"] = SchemaPattern.FromRegularExpression(pattern);
+                SchemaPattern.ApplyRegularExpression(schema, pattern);
             }
             catch (ArgumentException)
             {
