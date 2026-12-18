@@ -12,5 +12,17 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <IsPackable>false</IsPackable>
+
+    <!-- Shared package metadata. CI packs the packages as artifacts only; the release workflow
+         (.github/workflows/release.yml) pushes them to NuGet when a v* tag is pushed. -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>Hadagalberto Junior</Authors>
+    <Company>Hadagalberto Junior</Company>
+    <Copyright>Copyright (c) 2026 Hadagalberto Junior</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/hadagalberto/molde</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/hadagalberto/molde</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>json-schema;structured-output;llm;openai;anthropic;gemini;ollama;system-text-json</PackageTags>
   </PropertyGroup>
 </Project>

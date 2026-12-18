@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
+
+## [0.1.0] — 2026-12-18
+
+First release on NuGet: `Molde`, `Molde.Extensions.AI`, `Molde.Generator` (compile-time analyzer package) and `Molde.Cli` (the `molde` .NET tool, `dotnet tool install --global Molde.Cli`).
+
+### Publishing
+
+- Add the `release.yml` workflow. For each `v*` tag that equals `VersionPrefix`, it builds, checks formatting, runs the tests with the coverage gate, then packs and checks the four packages. It publishes them with NuGet Trusted Publishing (GitHub OIDC, no stored API key) from the `nuget` environment, which accepts only `v*` tags. A 409 from nuget.org passes only if the version really exists there, so a reserved ID is not reported as "already exists".
+- Set the package version to 0.1.0 and add the MIT license, authors, project URL, repository and tags to the package metadata.
+- The READMEs show NuGet badges and install commands. SPEC, AGENTS and CONTRIBUTING now describe publishing through the release workflow.
 
 ### Robustness and contributor documentation
 

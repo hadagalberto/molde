@@ -1,6 +1,6 @@
 # Source generator
 
-Reference `Molde` and add `Molde.Generator` as a compile-time package. The analyzer runs in the .NET 10 SDK compiler host. Mark a top-level, non-generic partial class, struct or record with `[MoldeSchema(typeof(YourJsonContext))]`. Register the model with `[JsonSerializable]` and use the default or metadata generation mode. The System.Text.Json generator supplies deserialization metadata. [System.Text.Json source generation](https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/source-generation)
+Reference `Molde` and add `Molde.Generator` as a compile-time package: `dotnet add package Molde` and `dotnet add package Molde.Generator`. The generator package is a development dependency, so it is not passed on to consumers of your package. The analyzer runs in the .NET 10 SDK compiler host. Mark a top-level, non-generic partial class, struct or record with `[MoldeSchema(typeof(YourJsonContext))]`. Register the model with `[JsonSerializable]` and use the default or metadata generation mode. The System.Text.Json generator supplies deserialization metadata. [System.Text.Json source generation](https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/source-generation)
 
 ```csharp
 using System.Collections.Generic;
