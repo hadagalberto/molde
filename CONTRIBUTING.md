@@ -26,3 +26,9 @@ CI runs these checks on Linux, Windows and macOS. It also builds and executes a 
 | `tools` | Script for refreshing the pinned JSON Schema test fixtures |
 
 Use [SPEC.md](SPEC.md) for scope and design. Add regression tests with an independent source for expected results. Update the matching files in `tests/Molde.Tests/Examples` when editing a C# snippet, and update the executable CLI tests when changing [CLI examples](docs/cli.md). Record user-visible changes under [Unreleased](CHANGELOG.md#unreleased).
+
+## Releases
+
+Packages are published to NuGet only by the [release workflow](.github/workflows/release.yml) when a `v*` tag is pushed. The tag must equal `v` plus `VersionPrefix` from `Directory.Build.props`, and `CHANGELOG.md` must have a dated section for that version. Do not publish packages manually.
+
+By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).

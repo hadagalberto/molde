@@ -1,6 +1,6 @@
 # Schema CLI
 
-The internal .NET tool package `Molde.Cli` exposes the `molde` command. From the repository root, you can run without installing the tool by substituting `dotnet run --project src/molde-cli --` for `molde` in the examples.
+The .NET tool package [`Molde.Cli`](https://www.nuget.org/packages/Molde.Cli) exposes the `molde` command. Install it with `dotnet tool install --global Molde.Cli`. From the repository root, you can run without installing the tool by substituting `dotnet run --project src/molde-cli --` for `molde` in the examples.
 
 Set `assembly` to the path of a built .NET assembly, `type` to its case-sensitive full CLR type name, and `schema` to the path of a draft 2020-12 JSON Schema file.
 

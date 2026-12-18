@@ -11,6 +11,6 @@ These rules apply to any coding agent working in this repository.
 - Only synthetic data. No real people's personal data in fixtures, docs or tests.
 - Build, type check, lint and tests must be clean, with warnings treated as errors.
 - Line endings are LF (`.gitattributes`). Code must work on Linux, Windows and macOS.
-- Nothing is published: no package registry uploads, tags, releases or deploys. Release workflows run only through `workflow_dispatch` and default to a dry run.
+- Packages reach NuGet only through the release workflow (`.github/workflows/release.yml`) on a `v*` tag pushed by the owner (owner decision, 2026-12). Agents do not push packages, create tags or releases, or deploy.
 - Do not add Dependabot or other bots that open pull requests.
 - Do not use Docker.
